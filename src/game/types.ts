@@ -1,0 +1,249 @@
+export type CharacterId = 'poi' | 'ke';
+
+export type CameraMode = 'third' | 'first';
+
+export type TimeOfDay = 'morning' | 'noon' | 'afternoon' | 'dusk' | 'night';
+
+export type WeatherType = 'clear' | 'cloudy' | 'rain';
+
+export type FishingPhase =
+  | 'idle'
+  | 'charging'
+  | 'casting'
+  | 'floating'
+  | 'nibble'
+  | 'bite'
+  | 'fighting'
+  | 'landing'
+  | 'caught'
+  | 'lost'
+  | 'snapped';
+
+export type FishSpeciesId = 'baung' | 'lampam' | 'haruan';
+
+export type ActiveModal =
+  | null
+  | 'characters'
+  | 'locations'
+  | 'tackle'
+  | 'collection'
+  | 'profile'
+  | 'settings';
+
+export interface FishermanCharacter {
+  id: CharacterId;
+  name: string;
+  fullName: string;
+  referencePhoto: string;
+  photoObjectPosition: string;
+  hometown: string;
+  styleTitle: string;
+  bio: string;
+  skinHex: string;
+  shirtHex: string;
+  vestHex: string;
+  pantsHex: string;
+  bootsHex: string;
+  hatStyle: 'none' | 'kopiah';
+  hatHex?: string;
+  buildWidth: number;
+  buildDepth: number;
+  heightScale: number;
+  preferredTechnique: string;
+  castBonus: number;
+  dragBonus: number;
+}
+
+export interface FishSpecies {
+  id: FishSpeciesId;
+  localName: string;
+  scientificName: string;
+  category: string;
+  description: string;
+  minWeightKg: number;
+  maxWeightKg: number;
+  minLengthCm: number;
+  maxLengthCm: number;
+  difficulty: 1 | 2 | 3;
+  swimSpeed: number;
+  pullStrength: number;
+  stamina: number;
+  depthZone: 'bottom' | 'mid' | 'surface';
+  bestTime: TimeOfDay[];
+  baseValueRm: number;
+  preferredBaits: Record<string, number>; // baitId -> affinity multiplier
+  bodyColor: string;
+  bellyColor: string;
+  finColor: string;
+  biteBehavior: string;
+}
+
+export interface CatalogFishPreview {
+  localName: string;
+  scientificName: string;
+  group: string;
+  note: string;
+}
+
+export interface LocationInfo {
+  id: string;
+  name: string;
+  subtitle: string;
+  waterType: 'River' | 'Mining Lake' | 'Reservoir';
+  playable: boolean;
+  depthMeters: string;
+  bottomType: string;
+  atmosphere: string;
+  speciesList: string[];
+  difficultyLabel: string;
+  isDraftName?: boolean;
+  mapX: number; // 0-100 for interactive kampung map
+  mapY: number;
+}
+
+export interface RodSpec {
+  id: string;
+  name: string;
+  power: 'Light' | 'Medium' | 'Medium-Heavy';
+  lengthFt: string;
+  maxTensionKg: number;
+  castRangeM: number;
+  flexFactor: number;
+  priceRm: number;
+  color: string;
+  description: string;
+}
+
+export interface ReelSpec {
+  id: string;
+  name: string;
+  size: string;
+  type: 'Spinning';
+  maxDragKg: number;
+  retrieveSpeed: number;
+  smoothness: number;
+  priceRm: number;
+  color: string;
+  description: string;
+}
+
+export interface LineSpec {
+  id: string;
+  name: string;
+  material: 'Monofilament' | 'Fluorocarbon' | 'Braided';
+  testLb: number;
+  strengthMultiplier: number;
+  visibilityFactor: number;
+  priceRm: number;
+  color: string;
+}
+
+export interface BaitSpec {
+  id: string;
+  name: string;
+  category: 'Natural Bait' | 'Artificial Lure' | 'Live Bait';
+  targetText: string;
+  sinkRate: number;
+  priceRm: number;
+  color: string;
+  description: string;
+}
+
+export interface CatchRecord {
+  id: string;
+  speciesId: FishSpeciesId;
+  speciesName: string;
+  scientificName: string;
+  weightKg: number;
+  lengthCm: number;
+  rewardRm: number;
+  locationId: string;
+  locationName: string;
+  anglerId: CharacterId;
+  baitUsed: string;
+  caughtAt: number;
+  released: boolean;
+  isNewRecordWeight?: boolean;
+  isNewRecordLength?: boolean;
+}
+
+export interface PlayerProgress {
+  selectedCharacter: CharacterId;
+  playerTitle: string;
+  coinsRm: number;
+  ownedRodIds: string[];
+  ownedReelIds: string[];
+  ownedLineIds: string[];
+  ownedBaitIds: string[];
+  equippedRodId: string;
+  equippedReelId: string;
+  equippedLineId: string;
+  equippedBaitId: string;
+  catches: CatchRecord[];
+  totalCasts: number;
+  totalLanded: number;
+  totalLost: number;
+  totalReleased: number;
+  bestCatchBySpecies: Partial<Record<FishSpeciesId, { weightKg: number; lengthCm: number }>>;
+}
+
+export interface GameSettings {
+  masterVolume: number;
+  musicVolume: number;
+  sfxVolume: number;
+  muted: boolean;
+  hapticsEnabled: boolean;
+  cameraDefault: CameraMode;
+  timeOfDay: TimeOfDay;
+  weather: WeatherType;
+  showHints: boolean;
+}
+
+export interface LiveCatchPayload {
+  species: FishSpecies;
+  weightKg: number;
+  lengthCm: number;
+  rewardRm: number;
+  baitName: string;
+  isPersonalBestWeight: boolean;
+  isPersonalBestLength: boolean;
+}
+
+export type FightWarningType = 'none' | 'slack' | 'snap' | 'surge_slip';
+
+export type FightAudioPhase =
+  | 'idle'
+  | 'nibble'
+  | 'hookset'
+  | 'steady'
+  | 'surge'
+  | 'near_bank'
+  | 'landing';
+
+export interface HudSnapshot {
+  phase: FishingPhase;
+  castPower: number; // 0-1
+  lineDistanceM: number;
+  lineDepthM: number;
+  tension: number; // 0-1
+  dragLevel: number; // 0.1-1
+  fishStamina: number; // 0-1
+  fishSurging: boolean;
+  hookedFishName: string | null;
+  statusText: string;
+  biteTimeLeft: number; // 0-1
+  canLand: boolean;
+  isReeling: boolean;
+  crankVelocityRadS: number; // signed rad/s (positive = CW reel in, negative = CCW ease/back-spin)
+  isEasing: boolean;
+  crankResistance: number; // 0-1 perceived rotational resistance
+  backTorqueRadS: number; // <= 0 slip/back-spin torque from fish surge
+  dragSlipIntensity: number; // 0-1 active drag slip strength
+  fightWarning: FightWarningType;
+  warningIntensity: number; // 0-1
+  fightStage: FightAudioPhase;
+  anglerX: number;
+  targetX: number;
+  targetZ: number;
+  activeFishCount: number;
+}

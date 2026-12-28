@@ -1,0 +1,469 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { CatchModal } from './components/CatchModal';
+import { CharacterSelectModal } from './components/CharacterSelectModal';
+import { CollectionModal } from './components/CollectionModal';
+import { GameHUD } from './components/GameHUD';
+import { LocationsModal } from './components/LocationsModal';
+import { MainMenuOverlay } from './components/MainMenuOverlay';
+import { ProfileModal } from './components/ProfileModal';
+import { SettingsModal } from './components/SettingsModal';
+import { TackleBoxModal } from './components/TackleBoxModal';
+import { audioEngine } from './game/audio';
+import { FishingEngine } from './game/FishingEngine';
+import {
+  clearAllProgress,
+  loadProgress,
+  loadSettings,
+  saveProgress,
+  saveSettings,
+} from './game/storage';
+import {
+  ActiveModal,
+  CameraMode,
+  CharacterId,
+  GameSettings,
+  HudSnapshot,
+  LiveCatchPayload,
+  PlayerProgress,
+  TimeOfDay,
+  WeatherType,
+} from './game/types';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
+
+type ScreenMode = 'menu' | 'playing';
+
+const INITIAL_HUD: HudSnapshot = {
+  phase: 'idle',
+  castPower: 0,
+  lineDistanceM: 0,
+  lineDepthM: 0,
+  tension: 0,
+  dragLevel: 0.52,
+  fishStamina: 1,
+  fishSurging: false,
+  hookedFishName: null,
+  statusText: 'Aim over Sungai Kinta and hold Cast to begin.',
+  biteTimeLeft: 0,
+  canLand: false,
+  isReeling: false,
+  crankVelocityRadS: 0,
+  isEasing: false,
+  crankResistance: 0,
+  backTorqueRadS: 0,
+  dragSlipIntensity: 0,
+  fightWarning: 'none',
+  warningIntensity: 0,
+  fightStage: 'idle',
+  anglerX: 0,
+  targetX: 0,
+  targetZ: -13.5,
+  activeFishCount: 9,
+};
+
+const TIME_ORDER: TimeOfDay[] = ['morning', 'noon', 'afternoon', 'dusk', 'night'];
+const WEATHER_ORDER: WeatherType[] = ['clear', 'cloudy', 'rain'];
+
+export default function App() {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<FishingEngine | null>(null);
+  const isOnline = useOnlineStatus();
+
+  const [progress, setProgress] = useState<PlayerProgress>(() => loadProgress());
+  const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
+  const [screen, setScreen] = useState<ScreenMode>('menu');
+  const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  const [cameraMode, setCameraMode] = useState<CameraMode>(() => loadSettings().cameraDefault);
+  const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
+  const [pendingCatch, setPendingCatch] = useState<LiveCatchPayload | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [webglLost, setWebglLost] = useState(false);
+
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToastMsg(null), 2800);
+  }, []);
+
+  // Persist progress & settings
+  useEffect(() => {
+    saveProgress(progress);
+  }, [progress]);
+
+  useEffect(() => {
+    saveSettings(settings);
+    engineRef.current?.setSettings(settings);
+    audioEngine.applySettings(settings);
+  }, [settings]);
+
+  // Mount Three.js FishingEngine once
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    const p = loadProgress();
+    const s = loadSettings();
+    audioEngine.applySettings(s);
+
+    const engine = new FishingEngine(
+      container,
+      s,
+      p.selectedCharacter,
+      p.equippedRodId,
+      p.equippedReelId,
+      p.equippedLineId,
+      p.equippedBaitId,
+      {
+        onHudUpdate: (snap) => setHud(snap),
+        onCastComplete: () => {
+          setProgress((prev) => ({ ...prev, totalCasts: prev.totalCasts + 1 }));
+        },
+        onLineBrokenOrLost: (reason, fishName) => {
+          setProgress((prev) => ({ ...prev, totalLost: prev.totalLost + 1 }));
+          if (reason === 'snapped') {
+            showToast('Line snapped! Lower drag when fish surge.');
+          } else {
+            showToast(fishName ? `${fishName} threw the hook.` : 'Fish got away.');
+          }
+        },
+        onCatch: (payload) => {
+          const prevBest = progressRef.current.bestCatchBySpecies[payload.species.id];
+          const isBestW = !prevBest || payload.weightKg > prevBest.weightKg;
+          const isBestL = !prevBest || payload.lengthCm > prevBest.lengthCm;
+          setPendingCatch({
+            ...payload,
+            isPersonalBestWeight: isBestW,
+            isPersonalBestLength: isBestL,
+          });
+        },
+        onContextLost: () => setWebglLost(true),
+      }
+    );
+
+    engineRef.current = engine;
+    engine.setMode('menu');
+
+    return () => {
+      engine.dispose();
+      engineRef.current = null;
+      audioEngine.dispose();
+    };
+  }, [showToast]);
+
+  // Keep engine mode synchronized with screen & character preview modal
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    if (activeModal === 'characters') {
+      engine.setMode('character_preview');
+    } else if (screen === 'playing') {
+      engine.setMode('playing');
+    } else {
+      engine.setMode('menu');
+    }
+    audioEngine.setMenuDucking(screen === 'menu');
+  }, [screen, activeModal]);
+
+  // Sync character & equipment changes into live 3D scene
+  useEffect(() => {
+    engineRef.current?.setCharacter(progress.selectedCharacter);
+  }, [progress.selectedCharacter]);
+
+  useEffect(() => {
+    engineRef.current?.setEquipment(
+      progress.equippedRodId,
+      progress.equippedReelId,
+      progress.equippedLineId,
+      progress.equippedBaitId
+    );
+  }, [progress.equippedRodId, progress.equippedReelId, progress.equippedLineId, progress.equippedBaitId]);
+
+  // Unlock intro theme music on first user pointer interaction
+  useEffect(() => {
+    const unlockOnce = () => {
+      audioEngine.unlock();
+      audioEngine.setMusicPlaying(true);
+      audioEngine.setMenuDucking(screen === 'menu');
+      window.removeEventListener('pointerdown', unlockOnce);
+    };
+    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+    return () => window.removeEventListener('pointerdown', unlockOnce);
+  }, [screen]);
+
+  const handleStartFishing = () => {
+    audioEngine.unlock();
+    audioEngine.setMusicPlaying(true);
+    setActiveModal(null);
+    setScreen('playing');
+    engineRef.current?.resetToIdle();
+  };
+
+  const handleSelectCharacter = (id: CharacterId) => {
+    audioEngine.unlock();
+    setProgress((prev) => ({ ...prev, selectedCharacter: id }));
+    engineRef.current?.setCharacter(id);
+  };
+
+  const handleToggleCamera = () => {
+    const next: CameraMode = cameraMode === 'third' ? 'first' : 'third';
+    setCameraMode(next);
+    engineRef.current?.setCameraMode(next);
+  };
+
+  const handleCycleAtmosphere = () => {
+    const nextTimeIdx = (TIME_ORDER.indexOf(settings.timeOfDay) + 1) % TIME_ORDER.length;
+    const nextWeatherIdx =
+      nextTimeIdx === 0
+        ? (WEATHER_ORDER.indexOf(settings.weather) + 1) % WEATHER_ORDER.length
+        : WEATHER_ORDER.indexOf(settings.weather);
+    const nextTime = TIME_ORDER[nextTimeIdx];
+    const nextWeather = WEATHER_ORDER[nextWeatherIdx];
+    setSettings((prev) => ({ ...prev, timeOfDay: nextTime, weather: nextWeather }));
+    showToast(`Sungai Kinta · ${nextTime.charAt(0).toUpperCase() + nextTime.slice(1)} (${nextWeather})`);
+  };
+
+  const recordCatch = (released: boolean) => {
+    if (!pendingCatch) return;
+    const { species, weightKg, lengthCm, rewardRm, baitName, isPersonalBestWeight, isPersonalBestLength } =
+      pendingCatch;
+
+    const record = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      speciesId: species.id,
+      speciesName: species.localName,
+      scientificName: species.scientificName,
+      weightKg,
+      lengthCm,
+      rewardRm: released ? Math.round(rewardRm * 0.6) : rewardRm,
+      locationId: 'sungai_kinta',
+      locationName: 'Sungai Kinta – Kampung Pisang',
+      anglerId: progress.selectedCharacter,
+      baitUsed: baitName,
+      caughtAt: Date.now(),
+      released,
+      isNewRecordWeight: isPersonalBestWeight,
+      isNewRecordLength: isPersonalBestLength,
+    };
+
+    setProgress((prev) => {
+      const prevBest = prev.bestCatchBySpecies[species.id];
+      return {
+        ...prev,
+        coinsRm: prev.coinsRm + record.rewardRm,
+        totalLanded: prev.totalLanded + 1,
+        totalReleased: prev.totalReleased + (released ? 1 : 0),
+        catches: [record, ...prev.catches].slice(0, 100),
+        bestCatchBySpecies: {
+          ...prev.bestCatchBySpecies,
+          [species.id]: {
+            weightKg: Math.max(prevBest?.weightKg ?? 0, weightKg),
+            lengthCm: Math.max(prevBest?.lengthCm ?? 0, lengthCm),
+          },
+        },
+      };
+    });
+
+    showToast(
+      released
+        ? `Released ${species.localName} (+RM ${record.rewardRm} conservation bonus)`
+        : `Logged ${species.localName} (${weightKg.toFixed(2)} kg) · +RM ${record.rewardRm}`
+    );
+    setPendingCatch(null);
+    engineRef.current?.resetToIdle();
+  };
+
+  const handleResetProgress = () => {
+    const fresh = clearAllProgress();
+    setProgress(fresh);
+    showToast('Saved progress has been reset.');
+  };
+
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-[#0b120e]">
+      {/* Isolated Full-Viewport WebGL Container */}
+      <div ref={mountRef} className="absolute inset-0 h-full w-full" />
+
+      {webglLost && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0b120e]/95 p-6 text-center">
+          <div className="max-w-sm rounded-lg border border-white/15 bg-[#131d17] p-6">
+            <h2 className="font-display text-2xl font-bold text-[#f2f4f0]">
+              3D Graphics Interrupted
+            </h2>
+            <p className="mt-2 text-sm text-[#bcc6be]">
+              Your browser reset the WebGL context. Reload the page to continue fishing at Sungai Kinta.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-4 rounded-md bg-[#d4a853] px-5 py-2.5 text-sm font-bold text-[#0b120e] cursor-pointer"
+            >
+              Reload Game
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Main Menu floating over live 3D Sungai Kinta */}
+      {screen === 'menu' && !activeModal && (
+        <MainMenuOverlay
+          progress={progress}
+          settings={settings}
+          onStartFishing={handleStartFishing}
+          onSelectCharacter={handleSelectCharacter}
+          onOpenModal={setActiveModal}
+          onToggleMute={() => setSettings((s) => ({ ...s, muted: !s.muted }))}
+        />
+      )}
+
+      {/* Active Fishing HUD */}
+      {screen === 'playing' && !activeModal && !pendingCatch && (
+        <GameHUD
+          hud={hud}
+          progress={progress}
+          settings={settings}
+          cameraMode={cameraMode}
+          onToggleCamera={handleToggleCamera}
+          onCycleAtmosphere={handleCycleAtmosphere}
+          onOpenTackle={() => setActiveModal('tackle')}
+          onOpenSettings={() => setActiveModal('settings')}
+          onBackToMenu={() => {
+            engineRef.current?.resetToIdle();
+            setScreen('menu');
+          }}
+          onToggleMute={() => setSettings((s) => ({ ...s, muted: !s.muted }))}
+          onStartChargeCast={() => engineRef.current?.startChargeCast()}
+          onReleaseCast={() => engineRef.current?.releaseCast()}
+          onHook={() => engineRef.current?.attemptHook()}
+          onCrankVelocity={(v) => engineRef.current?.setCrankVelocity(v)}
+          onEaseStart={() => engineRef.current?.setEasing(true)}
+          onEaseStop={() => engineRef.current?.setEasing(false)}
+          onLandFish={() => engineRef.current?.landFish()}
+          onRetrieve={() => engineRef.current?.retrieveLineEarly()}
+          onAdjustDrag={(d) => engineRef.current?.adjustDrag(d)}
+          onWalkStart={(dir) => engineRef.current?.setWalkInput(dir)}
+          onWalkStop={() => engineRef.current?.setWalkInput(0)}
+          onResetAfterEnd={() => engineRef.current?.resetToIdle()}
+        />
+      )}
+
+      {/* Trophy Catch Modal */}
+      {pendingCatch && (
+        <CatchModal
+          payload={pendingCatch}
+          onKeep={() => recordCatch(false)}
+          onRelease={() => recordCatch(true)}
+        />
+      )}
+
+      {/* Navigation Modals */}
+      {activeModal === 'characters' && (
+        <CharacterSelectModal
+          selectedId={progress.selectedCharacter}
+          onSelect={handleSelectCharacter}
+          onClose={() => setActiveModal(null)}
+          onConfirmAndFish={handleStartFishing}
+        />
+      )}
+
+      {activeModal === 'locations' && (
+        <LocationsModal
+          onClose={() => setActiveModal(null)}
+          onStartSungaiKinta={handleStartFishing}
+        />
+      )}
+
+      {activeModal === 'tackle' && (
+        <TackleBoxModal
+          progress={progress}
+          onClose={() => setActiveModal(null)}
+          onEquipRod={(id) => {
+            setProgress((p) => ({ ...p, equippedRodId: id }));
+            showToast('Rod equipped.');
+          }}
+          onBuyRod={(id, price) => {
+            setProgress((p) =>
+              p.coinsRm >= price && !p.ownedRodIds.includes(id)
+                ? { ...p, coinsRm: p.coinsRm - price, ownedRodIds: [...p.ownedRodIds, id], equippedRodId: id }
+                : p
+            );
+            showToast('Purchased & equipped new rod.');
+          }}
+          onEquipReel={(id) => {
+            setProgress((p) => ({ ...p, equippedReelId: id }));
+            showToast('Reel equipped.');
+          }}
+          onBuyReel={(id, price) => {
+            setProgress((p) =>
+              p.coinsRm >= price && !p.ownedReelIds.includes(id)
+                ? { ...p, coinsRm: p.coinsRm - price, ownedReelIds: [...p.ownedReelIds, id], equippedReelId: id }
+                : p
+            );
+            showToast('Purchased & equipped new reel.');
+          }}
+          onEquipLine={(id) => {
+            setProgress((p) => ({ ...p, equippedLineId: id }));
+            showToast('Line spooled.');
+          }}
+          onBuyLine={(id, price) => {
+            setProgress((p) =>
+              p.coinsRm >= price && !p.ownedLineIds.includes(id)
+                ? { ...p, coinsRm: p.coinsRm - price, ownedLineIds: [...p.ownedLineIds, id], equippedLineId: id }
+                : p
+            );
+            showToast('Purchased & spooled new line.');
+          }}
+          onEquipBait={(id) => {
+            setProgress((p) => ({ ...p, equippedBaitId: id }));
+            showToast('Bait changed.');
+          }}
+          onBuyBait={(id, price) => {
+            setProgress((p) =>
+              p.coinsRm >= price && !p.ownedBaitIds.includes(id)
+                ? { ...p, coinsRm: p.coinsRm - price, ownedBaitIds: [...p.ownedBaitIds, id], equippedBaitId: id }
+                : p
+            );
+            showToast('Purchased & rigged new bait.');
+          }}
+        />
+      )}
+
+      {activeModal === 'collection' && (
+        <CollectionModal progress={progress} onClose={() => setActiveModal(null)} />
+      )}
+
+      {activeModal === 'profile' && (
+        <ProfileModal
+          progress={progress}
+          onClose={() => setActiveModal(null)}
+          onOpenCharacters={() => setActiveModal('characters')}
+        />
+      )}
+
+      {activeModal === 'settings' && (
+        <SettingsModal
+          settings={settings}
+          onUpdate={setSettings}
+          onClose={() => setActiveModal(null)}
+          onResetProgress={handleResetProgress}
+        />
+      )}
+
+      {/* Non-intrusive Toast Notification */}
+      {toastMsg && (
+        <div className="pointer-events-none fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-md border border-[#d4a853]/50 bg-[#0e1611]/95 px-4 py-2 text-xs font-medium text-[#f2f4f0] shadow-lg whitespace-nowrap">
+          {toastMsg}
+        </div>
+      )}
+
+      {/* Offline PWA Notification */}
+      {!isOnline && (
+        <div className="pointer-events-none fixed bottom-3 left-3 z-50 rounded-md border border-amber-400/50 bg-[#2b2110]/95 px-3 py-1.5 text-[11px] font-medium text-amber-100">
+          Offline Mode — Cached game data active
+        </div>
+      )}
+    </div>
+  );
+}
