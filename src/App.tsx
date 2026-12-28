@@ -9,6 +9,7 @@ import { ProfileModal } from './components/ProfileModal';
 import { SettingsModal } from './components/SettingsModal';
 import { TackleBoxModal } from './components/TackleBoxModal';
 import { audioEngine } from './game/audio';
+import { getLocation } from './game/data';
 import { FishingEngine } from './game/FishingEngine';
 import {
   clearAllProgress,
@@ -37,6 +38,7 @@ const INITIAL_HUD: HudSnapshot = {
   castPower: 0,
   lineDistanceM: 0,
   lineDepthM: 0,
+  targetDepthM: 1.8,
   tension: 0,
   dragLevel: 0.52,
   fishStamina: 1,
@@ -54,6 +56,8 @@ const INITIAL_HUD: HudSnapshot = {
   fightWarning: 'none',
   warningIntensity: 0,
   fightStage: 'idle',
+  snagActive: false,
+  snagObstacleLabel: null,
   anglerX: 0,
   targetX: 0,
   targetZ: -13.5,
@@ -140,7 +144,8 @@ export default function App() {
           });
         },
         onContextLost: () => setWebglLost(true),
-      }
+      },
+      p.selectedLocationId
     );
 
     engineRef.current = engine;
@@ -207,6 +212,18 @@ export default function App() {
     engineRef.current?.setCharacter(id);
   };
 
+  const handleLaunchLocation = (locationId: string) => {
+    audioEngine.unlock();
+    audioEngine.setMusicPlaying(true);
+    const loc = getLocation(locationId);
+    setProgress((prev) => ({ ...prev, selectedLocationId: loc.id }));
+    engineRef.current?.setLocation(loc.id);
+    setActiveModal(null);
+    setScreen('playing');
+    engineRef.current?.resetToIdle();
+    showToast(`Now fishing at ${loc.name}`);
+  };
+
   const handleToggleCamera = () => {
     const next: CameraMode = cameraMode === 'third' ? 'first' : 'third';
     setCameraMode(next);
@@ -222,7 +239,8 @@ export default function App() {
     const nextTime = TIME_ORDER[nextTimeIdx];
     const nextWeather = WEATHER_ORDER[nextWeatherIdx];
     setSettings((prev) => ({ ...prev, timeOfDay: nextTime, weather: nextWeather }));
-    showToast(`Sungai Kinta · ${nextTime.charAt(0).toUpperCase() + nextTime.slice(1)} (${nextWeather})`);
+    const activeLoc = getLocation(progressRef.current.selectedLocationId);
+    showToast(`${activeLoc.name.split('–')[0].trim()} · ${nextTime.charAt(0).toUpperCase() + nextTime.slice(1)} (${nextWeather})`);
   };
 
   const recordCatch = (released: boolean) => {
@@ -238,8 +256,8 @@ export default function App() {
       weightKg,
       lengthCm,
       rewardRm: released ? Math.round(rewardRm * 0.6) : rewardRm,
-      locationId: 'sungai_kinta',
-      locationName: 'Sungai Kinta – Kampung Pisang',
+      locationId: getLocation(progress.selectedLocationId).id,
+      locationName: getLocation(progress.selectedLocationId).name,
       anglerId: progress.selectedCharacter,
       baitUsed: baitName,
       caughtAt: Date.now(),
@@ -327,6 +345,8 @@ export default function App() {
           cameraMode={cameraMode}
           onToggleCamera={handleToggleCamera}
           onCycleAtmosphere={handleCycleAtmosphere}
+          onCycleDepth={() => engineRef.current?.cycleDepth()}
+          onOpenLocations={() => setActiveModal('locations')}
           onOpenTackle={() => setActiveModal('tackle')}
           onOpenSettings={() => setActiveModal('settings')}
           onBackToMenu={() => {
@@ -370,8 +390,9 @@ export default function App() {
 
       {activeModal === 'locations' && (
         <LocationsModal
+          selectedLocationId={progress.selectedLocationId}
           onClose={() => setActiveModal(null)}
-          onStartSungaiKinta={handleStartFishing}
+          onLaunchLocation={handleLaunchLocation}
         />
       )}
 

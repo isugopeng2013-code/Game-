@@ -10,7 +10,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { CHARACTER_LIST, CHARACTERS } from '../game/data';
+import { CHARACTER_LIST, CHARACTERS, getLocation } from '../game/data';
 import { ActiveModal, CharacterId, GameSettings, PlayerProgress } from '../game/types';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -32,6 +32,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
   onToggleMute,
 }) => {
   const activeChar = CHARACTERS[progress.selectedCharacter];
+  const activeLoc = getLocation(progress.selectedLocationId);
 
   return (
     <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-4 sm:p-7">
@@ -114,7 +115,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
       <div className="pointer-events-none relative z-10 flex flex-1 items-end justify-between pb-2 sm:pb-4">
         <div className="pointer-events-auto max-w-xl">
           <p className="text-xs sm:text-sm font-medium tracking-wide text-[#d4a853]">
-            Sungai Kinta · Batu Gajah, Perak
+            {activeLoc.name} · Batu Gajah, Perak
           </p>
           <h1 className="mt-1 font-display text-4xl sm:text-6xl font-bold leading-[0.95] tracking-tight text-[#f4f6f2] [text-wrap:balance]">
             Angler&apos;s Legend
@@ -181,7 +182,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
 
         {/* Bottom-right quiet active stats summary (desktop) */}
         <div className="hidden md:flex flex-col items-end gap-1.5 text-right text-xs text-[#c7d1c8]">
-          <div className="font-medium text-[#eef2ee]">Sungai Kinta – Kampung Pisang</div>
+          <div className="font-medium text-[#eef2ee]">{activeLoc.name}</div>
           <div className="font-mono-num">
             {progress.totalLanded} Caught · {Object.keys(progress.bestCatchBySpecies).length}/3 Species
           </div>

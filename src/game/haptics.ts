@@ -36,6 +36,9 @@ export const haptics = {
   snapWarning(enabled: boolean) {
     pulse([32, 34, 32], enabled);
   },
+  snag(enabled: boolean) {
+    pulse([42, 38, 68], enabled);
+  },
   dragSlip(enabled: boolean, intensity = 0.5) {
     const ms = Math.round(14 + Math.min(1, intensity) * 18);
     pulse(ms, enabled);

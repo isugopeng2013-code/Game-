@@ -1,7 +1,7 @@
 import React from 'react';
 import { Smartphone, Volume2, VolumeX, X } from 'lucide-react';
 import { haptics, isHapticsSupported } from '../game/haptics';
-import { CameraMode, GameSettings, TimeOfDay, WeatherType } from '../game/types';
+import { CameraMode, GameSettings, TimeOfDay, VisualQuality, WeatherType } from '../game/types';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsModalProps {
@@ -23,6 +23,12 @@ const WEATHERS: { id: WeatherType; label: string }[] = [
   { id: 'clear', label: 'Clear' },
   { id: 'cloudy', label: 'Overcast' },
   { id: 'rain', label: 'Rain' },
+];
+
+const QUALITIES: { id: VisualQuality; label: string; note: string }[] = [
+  { id: 'low', label: 'Low', note: 'Best for older Android & battery' },
+  { id: 'medium', label: 'Medium', note: 'Balanced reflections & mist' },
+  { id: 'high', label: 'High', note: 'Full sky/water sheen & shadows' },
 ];
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -210,16 +216,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 ))}
               </div>
             </div>
+            <div>
+              <div className="mb-1.5 text-xs text-[#cfd8d0]">Graphics Quality</div>
+              <div className="grid grid-cols-3 gap-2">
+                {QUALITIES.map((q) => (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => patch({ visualQuality: q.id })}
+                    className={`rounded-md px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                      settings.visualQuality === q.id
+                        ? 'bg-[#d4a853] text-[#0b120e]'
+                        : 'bg-[#16201a] text-[#cfd8d0] border border-white/10 hover:border-white/25'
+                    }`}
+                  >
+                    <div className="text-xs font-bold leading-none">{q.label}</div>
+                    <div
+                      className={`mt-1 text-[10px] leading-tight ${
+                        settings.visualQuality === q.id ? 'text-[#1c241b]' : 'text-[#8c978e]'
+                      }`}
+                    >
+                      {q.note}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
           </section>
 
           {/* Controls Reference */}
           <section className="space-y-2 border-t border-white/10 pt-5 text-xs text-[#bcc6be]">
             <h3 className="font-semibold text-[#d4a853]">Controls Guide</h3>
             <p>
-              <strong className="text-[#eef2ee]">Desktop:</strong> Move mouse over Sungai Kinta to aim · Hold <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space</kbd> to charge &amp; cast · Tap <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space</kbd> on strike to hook · Drag reel crank clockwise (or hold <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">R</kbd> / <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">↑</kbd>) to reel in · Hold <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space</kbd> to ease slack · <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">A/D</kbd> walk jetty · <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">W/S</kbd> or <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">↓</kbd> adjust drag · <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Q</kbd> retrieve line.
+              <strong className="text-[#eef2ee]">Desktop:</strong> Move mouse over water to aim · Hold <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space</kbd> to charge &amp; cast · Tap <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space</kbd> on strike to hook · Press <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">X</kbd> to cycle depth · Drag reel crank clockwise (or hold <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">R</kbd> / <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">↑</kbd>) to reel in · Hold <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space</kbd> to ease slack · <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">A/D</kbd> walk jetty · <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">W/S</kbd> or <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">↓</kbd> adjust drag · <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Q</kbd> retrieve line.
             </p>
             <p>
-              <strong className="text-[#eef2ee]">Mobile / Touch:</strong> Drag on water to aim · Hold <strong>Cast</strong> and release · Tap <strong>HOOK</strong> when struck · Spin the <strong>rotary crank</strong> clockwise to reel in (counter-clockwise to ease slack) and adjust <strong>Drag +/-</strong> during runs.
+              <strong className="text-[#eef2ee]">Mobile / Touch:</strong> Drag on water to aim · Tap <strong>Depth</strong> to set depth · Hold <strong>Cast</strong> and release · Tap <strong>HOOK</strong> when struck · Spin the <strong>rotary crank</strong> clockwise to reel in (counter-clockwise to ease slack) and adjust <strong>Drag +/-</strong> during runs.
             </p>
           </section>
 

@@ -205,6 +205,8 @@ export const RotaryReelCrank: React.FC<RotaryReelCrankProps> = ({
   let activeColor = '#5a9b8e';
   if (fightWarning === 'snap' || tension > 0.84) {
     activeColor = '#ef4444';
+  } else if (fightWarning === 'snag') {
+    activeColor = '#eab308';
   } else if (fightWarning === 'surge_slip' || isBackSpinning) {
     activeColor = '#f97316';
   } else if (fightWarning === 'slack') {
@@ -222,6 +224,7 @@ export const RotaryReelCrank: React.FC<RotaryReelCrankProps> = ({
 
   let labelText = fighting ? 'Turn Crank' : 'Spin Reel';
   if (fightWarning === 'snap') labelText = 'Snap Risk!';
+  else if (fightWarning === 'snag') labelText = 'Snag! Ease / A·D';
   else if (isBackSpinning || fightWarning === 'surge_slip') labelText = 'Drag Slip!';
   else if (fightWarning === 'slack') labelText = 'Reel — Slack!';
   else if (isCCW) labelText = 'Ease CCW';

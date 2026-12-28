@@ -11,8 +11,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
   muted: false,
   hapticsEnabled: true,
   cameraDefault: 'third',
-  timeOfDay: 'morning',
+  timeOfDay: 'afternoon',
   weather: 'clear',
+  visualQuality: 'high',
   showHints: true,
 };
 
@@ -24,6 +25,10 @@ export function loadProgress(): PlayerProgress {
     return {
       ...DEFAULT_PROGRESS,
       ...parsed,
+      selectedLocationId:
+        typeof parsed.selectedLocationId === 'string' && parsed.selectedLocationId.length > 0
+          ? parsed.selectedLocationId
+          : DEFAULT_PROGRESS.selectedLocationId,
       ownedRodIds: Array.isArray(parsed.ownedRodIds) && parsed.ownedRodIds.length > 0 ? parsed.ownedRodIds : DEFAULT_PROGRESS.ownedRodIds,
       ownedReelIds: Array.isArray(parsed.ownedReelIds) && parsed.ownedReelIds.length > 0 ? parsed.ownedReelIds : DEFAULT_PROGRESS.ownedReelIds,
       ownedLineIds: Array.isArray(parsed.ownedLineIds) && parsed.ownedLineIds.length > 0 ? parsed.ownedLineIds : DEFAULT_PROGRESS.ownedLineIds,
@@ -52,6 +57,10 @@ export function loadSettings(): GameSettings {
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      visualQuality:
+        parsed.visualQuality === 'low' || parsed.visualQuality === 'medium' || parsed.visualQuality === 'high'
+          ? parsed.visualQuality
+          : DEFAULT_SETTINGS.visualQuality,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

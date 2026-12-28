@@ -443,31 +443,42 @@ export function createFishermanModel(
   bodyGroup.add(rightArm.shoulder, leftArm.shoulder);
 
   // ---- REALISTIC FLEXIBLE FISHING ROD & SPINNING REEL ----
+  // Dedicated clean first-person anchor on root (sibling of bodyGroup) so 1P hides 100% of body/vest/sleeve meshes
+  const fpRodRoot = new THREE.Group();
+  fpRodRoot.position.set(-0.18, 1.24, 0.84);
+  root.add(fpRodRoot);
+
   const rodGroup = new THREE.Group();
   rodGroup.position.set(0, -0.28, 0.04);
   rodGroup.rotation.set(Math.PI * 0.28, 0, 0);
   rightArm.forearmPivot.add(rodGroup);
 
-  const corkMat = new THREE.MeshStandardMaterial({ color: 0xa68358, roughness: 0.85 });
+  const corkMat = new THREE.MeshStandardMaterial({ color: 0xb28b5a, roughness: 0.78 });
   const rodBlankMat = new THREE.MeshStandardMaterial({
     color: rod.color,
-    roughness: 0.28,
-    metalness: 0.55,
+    roughness: 0.24,
+    metalness: 0.65,
   });
   const reelBodyMat = new THREE.MeshStandardMaterial({
     color: reel.color,
-    roughness: 0.24,
-    metalness: 0.85,
+    roughness: 0.2,
+    metalness: 0.9,
   });
   const spoolMat = new THREE.MeshStandardMaterial({
-    color: 0xc29d53,
-    roughness: 0.22,
-    metalness: 0.9,
+    color: 0xd4aa5a,
+    roughness: 0.18,
+    metalness: 0.92,
   });
   const guideMat = new THREE.MeshStandardMaterial({
-    color: 0xd0d6d4,
-    metalness: 0.9,
-    roughness: 0.2,
+    color: 0xe0e6e4,
+    metalness: 0.92,
+    roughness: 0.16,
+  });
+  const tipAccentMat = new THREE.MeshStandardMaterial({
+    color: 0xe65b3d,
+    emissive: 0x5c1f12,
+    emissiveIntensity: 0.35,
+    roughness: 0.35,
   });
 
   // Butt grip & cork handle
@@ -521,7 +532,7 @@ export function createFishermanModel(
     const rTop = THREE.MathUtils.lerp(0.014, 0.0026, (i + 1) / ROD_SEGMENTS);
     const blank = new THREE.Mesh(
       new THREE.CylinderGeometry(rTop, rBot, segLen + 0.01, 8),
-      rodBlankMat
+      i >= ROD_SEGMENTS - 2 ? tipAccentMat : rodBlankMat
     );
     blank.position.y = segLen * 0.5;
     blank.castShadow = true;
@@ -557,16 +568,27 @@ export function createFishermanModel(
     reelBodyMat.color.set(nextReel.color);
   };
 
+  let firstPersonActive = false;
   const setFirstPersonVisibility = (isFirstPerson: boolean) => {
-    headGroup.visible = !isFirstPerson;
-    torso.visible = !isFirstPerson;
-    vestBack.visible = !isFirstPerson;
-    leftLegPivot.visible = !isFirstPerson;
-    rightLegPivot.visible = !isFirstPerson;
-    pelvis.visible = !isFirstPerson;
-    belt.visible = !isFirstPerson;
-    buckle.visible = !isFirstPerson;
-    pouch.visible = !isFirstPerson;
+    firstPersonActive = isFirstPerson;
+    // Hide 100% of body meshes (vest panels, pockets, sleeves, torso, head, legs) to eliminate any 1P camera obstruction
+    bodyGroup.visible = !isFirstPerson;
+
+    if (isFirstPerson) {
+      if (rodGroup.parent !== fpRodRoot) {
+        fpRodRoot.add(rodGroup);
+      }
+      rodGroup.position.set(0, 0, 0);
+      rodGroup.scale.setScalar(0.38);
+      rodGroup.rotation.set(0.78, -0.35, 0.08);
+    } else {
+      if (rodGroup.parent !== rightArm.forearmPivot) {
+        rightArm.forearmPivot.add(rodGroup);
+      }
+      rodGroup.position.set(0, -0.28, 0.04);
+      rodGroup.scale.setScalar(1);
+      rodGroup.rotation.set(Math.PI * 0.28, 0, 0);
+    }
   };
 
   const updateAnimation = (
@@ -655,15 +677,46 @@ export function createFishermanModel(
       headPitch = 0.02;
     }
 
-    rightArm.shoulder.rotation.x = THREE.MathUtils.lerp(rightArm.shoulder.rotation.x, rArmX, k);
-    rightArm.shoulder.rotation.z = THREE.MathUtils.lerp(rightArm.shoulder.rotation.z, rArmZ, k);
-    rightArm.forearmPivot.rotation.x = THREE.MathUtils.lerp(rightArm.forearmPivot.rotation.x, rForeX, k);
-    leftArm.shoulder.rotation.x = THREE.MathUtils.lerp(leftArm.shoulder.rotation.x, lArmX, k);
-    leftArm.shoulder.rotation.z = THREE.MathUtils.lerp(leftArm.shoulder.rotation.z, lArmZ, k);
-    leftArm.forearmPivot.rotation.x = THREE.MathUtils.lerp(leftArm.forearmPivot.rotation.x, lForeX, k);
-    rodGroup.rotation.x = THREE.MathUtils.lerp(rodGroup.rotation.x, rodPitch, k);
-    bodyGroup.rotation.x = THREE.MathUtils.lerp(bodyGroup.rotation.x, torsoPitch, k);
-    headGroup.rotation.x = THREE.MathUtils.lerp(headGroup.rotation.x, headPitch, k);
+    if (firstPersonActive) {
+      // Clean unobstructed 1P rod, cork handle & spinning reel framing over the water
+      let fpPitch = 0.78 + Math.sin(time * 1.4) * 0.015;
+      let fpYaw = -0.35;
+      let fpRoll = 0.08;
+      let fpYOffset = Math.sin(time * 1.4) * 0.008;
+      if (pose === 'charge') {
+        fpPitch = 0.36 - curPower * 0.28;
+        fpYOffset = curPower * 0.04;
+      } else if (pose === 'cast') {
+        fpPitch = 1.18;
+        fpYOffset = -0.04;
+      } else if (pose === 'wait') {
+        fpPitch = 0.74 + Math.sin(time * 1.4) * 0.014;
+      } else if (pose === 'hook') {
+        fpPitch = 0.38;
+        fpYOffset = 0.06;
+      } else if (pose === 'fight') {
+        fpPitch = 0.62 + curBend * 0.32;
+        fpRoll = 0.08 - curSide * 0.14;
+        fpYaw = -0.32 + curSide * 0.12;
+        fpYOffset = -0.02 + Math.sin(time * 8.5) * 0.01 * curBend;
+      }
+      fpRodRoot.position.set(-0.18, 1.24 + fpYOffset, 0.84);
+      rodGroup.rotation.x = THREE.MathUtils.lerp(rodGroup.rotation.x, fpPitch, k);
+      rodGroup.rotation.y = THREE.MathUtils.lerp(rodGroup.rotation.y, fpYaw, k);
+      rodGroup.rotation.z = THREE.MathUtils.lerp(rodGroup.rotation.z, fpRoll, k);
+    } else {
+      rightArm.shoulder.rotation.x = THREE.MathUtils.lerp(rightArm.shoulder.rotation.x, rArmX, k);
+      rightArm.shoulder.rotation.z = THREE.MathUtils.lerp(rightArm.shoulder.rotation.z, rArmZ, k);
+      rightArm.forearmPivot.rotation.x = THREE.MathUtils.lerp(rightArm.forearmPivot.rotation.x, rForeX, k);
+      leftArm.shoulder.rotation.x = THREE.MathUtils.lerp(leftArm.shoulder.rotation.x, lArmX, k);
+      leftArm.shoulder.rotation.z = THREE.MathUtils.lerp(leftArm.shoulder.rotation.z, lArmZ, k);
+      leftArm.forearmPivot.rotation.x = THREE.MathUtils.lerp(leftArm.forearmPivot.rotation.x, lForeX, k);
+      rodGroup.rotation.x = THREE.MathUtils.lerp(rodGroup.rotation.x, rodPitch, k);
+      rodGroup.rotation.y = THREE.MathUtils.lerp(rodGroup.rotation.y, 0, k);
+      rodGroup.rotation.z = THREE.MathUtils.lerp(rodGroup.rotation.z, 0, k);
+      bodyGroup.rotation.x = THREE.MathUtils.lerp(bodyGroup.rotation.x, torsoPitch, k);
+      headGroup.rotation.x = THREE.MathUtils.lerp(headGroup.rotation.x, headPitch, k);
+    }
 
     if (Math.abs(reelAngularVelocity) > 0.05) {
       reelHandlePivot.rotation.x += dt * reelAngularVelocity;

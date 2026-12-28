@@ -6,6 +6,8 @@ export type TimeOfDay = 'morning' | 'noon' | 'afternoon' | 'dusk' | 'night';
 
 export type WeatherType = 'clear' | 'cloudy' | 'rain';
 
+export type VisualQuality = 'low' | 'medium' | 'high';
+
 export type FishingPhase =
   | 'idle'
   | 'charging'
@@ -169,6 +171,7 @@ export interface CatchRecord {
 
 export interface PlayerProgress {
   selectedCharacter: CharacterId;
+  selectedLocationId: string;
   playerTitle: string;
   coinsRm: number;
   ownedRodIds: string[];
@@ -196,6 +199,7 @@ export interface GameSettings {
   cameraDefault: CameraMode;
   timeOfDay: TimeOfDay;
   weather: WeatherType;
+  visualQuality: VisualQuality;
   showHints: boolean;
 }
 
@@ -209,7 +213,7 @@ export interface LiveCatchPayload {
   isPersonalBestLength: boolean;
 }
 
-export type FightWarningType = 'none' | 'slack' | 'snap' | 'surge_slip';
+export type FightWarningType = 'none' | 'slack' | 'snap' | 'surge_slip' | 'snag';
 
 export type FightAudioPhase =
   | 'idle'
@@ -220,11 +224,39 @@ export type FightAudioPhase =
   | 'near_bank'
   | 'landing';
 
+export interface LineObstacleSphere {
+  id: string;
+  label: string;
+  kind: 'rock' | 'post' | 'prop';
+  shape: 'sphere';
+  cx: number;
+  cy: number;
+  cz: number;
+  radius: number;
+}
+
+export interface LineObstacleCapsule {
+  id: string;
+  label: string;
+  kind: 'log' | 'post' | 'branch' | 'prop';
+  shape: 'capsule';
+  ax: number;
+  ay: number;
+  az: number;
+  bx: number;
+  by: number;
+  bz: number;
+  radius: number;
+}
+
+export type LineObstacle = LineObstacleSphere | LineObstacleCapsule;
+
 export interface HudSnapshot {
   phase: FishingPhase;
   castPower: number; // 0-1
   lineDistanceM: number;
   lineDepthM: number;
+  targetDepthM: number;
   tension: number; // 0-1
   dragLevel: number; // 0.1-1
   fishStamina: number; // 0-1
@@ -242,6 +274,8 @@ export interface HudSnapshot {
   fightWarning: FightWarningType;
   warningIntensity: number; // 0-1
   fightStage: FightAudioPhase;
+  snagActive: boolean;
+  snagObstacleLabel: string | null;
   anglerX: number;
   targetX: number;
   targetZ: number;
