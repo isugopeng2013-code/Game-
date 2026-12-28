@@ -28,12 +28,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       <div className="w-full max-w-2xl overflow-hidden rounded-lg border border-white/15 bg-[#0f1712]">
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
           <h2 className="font-display text-2xl font-bold tracking-wide text-[#f2f4f0]">
-            Angler Profile
+            Profil Pemancing
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close profile"
+            aria-label="Tutup profil"
             className="flex h-10 w-10 items-center justify-center rounded-md border border-white/15 bg-[#16201a] text-[#eef2ee] hover:border-[#d4a853]/60 cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -63,32 +63,32 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               onClick={onOpenCharacters}
               className="rounded-md border border-white/20 bg-[#16201a] px-3.5 py-2 text-xs font-semibold text-[#eef2ee] hover:border-[#d4a853]/60 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Switch Angler
+              Tukar Pemancing
             </button>
           </div>
 
           {/* Career Records */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 border-y border-white/10 py-4">
             <div>
-              <div className="text-[11px] text-[#8c978e]">Wallet</div>
+              <div className="text-[11px] text-[#8c978e]">Dompet</div>
               <div className="mt-0.5 font-mono-num text-lg font-semibold text-[#f0cb78]">
                 RM {progress.coinsRm}
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-[#8c978e]">Total Caught</div>
+              <div className="text-[11px] text-[#8c978e]">Jumlah Tangkapan</div>
               <div className="mt-0.5 font-mono-num text-lg font-semibold text-[#eef2ee]">
                 {progress.totalLanded}
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-[#8c978e]">Heaviest Fish</div>
+              <div className="text-[11px] text-[#8c978e]">Ikan Terberat</div>
               <div className="mt-0.5 font-mono-num text-lg font-semibold text-[#eef2ee]">
                 {heaviest > 0 ? `${heaviest.toFixed(2)} kg` : '—'}
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-[#8c978e]">Longest Fish</div>
+              <div className="text-[11px] text-[#8c978e]">Ikan Terpanjang</div>
               <div className="mt-0.5 font-mono-num text-lg font-semibold text-[#eef2ee]">
                 {longest > 0 ? `${longest} cm` : '—'}
               </div>
@@ -97,22 +97,22 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
           {/* Current Rig */}
           <div>
-            <h3 className="text-xs font-semibold text-[#d4a853] mb-2">Active Tackle Setup</h3>
+            <h3 className="text-xs font-semibold text-[#d4a853] mb-2">Kelengkapan Aktif</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
               <div className="flex justify-between rounded-md bg-[#131d17] px-3 py-2 border border-white/10">
-                <span className="text-[#8c978e]">Rod</span>
+                <span className="text-[#8c978e]">Joran</span>
                 <span className="text-[#eef2ee] font-medium">{rod.name}</span>
               </div>
               <div className="flex justify-between rounded-md bg-[#131d17] px-3 py-2 border border-white/10">
-                <span className="text-[#8c978e]">Reel</span>
+                <span className="text-[#8c978e]">Mesin</span>
                 <span className="text-[#eef2ee] font-medium">{reel.name}</span>
               </div>
               <div className="flex justify-between rounded-md bg-[#131d17] px-3 py-2 border border-white/10">
-                <span className="text-[#8c978e]">Line</span>
+                <span className="text-[#8c978e]">Tali</span>
                 <span className="text-[#eef2ee] font-medium">{line.name}</span>
               </div>
               <div className="flex justify-between rounded-md bg-[#131d17] px-3 py-2 border border-white/10">
-                <span className="text-[#8c978e]">Bait / Lure</span>
+                <span className="text-[#8c978e]">Umpan / Gewang</span>
                 <span className="text-[#eef2ee] font-medium">{bait.name}</span>
               </div>
             </div>

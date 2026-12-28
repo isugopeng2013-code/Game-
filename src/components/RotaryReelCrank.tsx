@@ -26,7 +26,6 @@ interface RotaryReelCrankProps {
 
 const MAX_CW_RAD_S = 22;
 const MAX_CCW_RAD_S = -12;
-const MIN_RADIUS_PX = 12;
 
 function shortestAngleDelta(nextRad: number, prevRad: number): number {
   const diff = nextRad - prevRad;
@@ -118,7 +117,10 @@ export const RotaryReelCrank: React.FC<RotaryReelCrankProps> = ({
     return () => cancelAnimationFrame(rafId);
   }, []);
 
-  const computePointerAngle = (clientX: number, clientY: number): { angle: number; dist: number } | null => {
+  const computePointerAngle = (
+    clientX: number,
+    clientY: number
+  ): { angle: number; dist: number; radius: number } | null => {
     const el = containerRef.current;
     if (!el) return null;
     const rect = el.getBoundingClientRect();
@@ -129,6 +131,7 @@ export const RotaryReelCrank: React.FC<RotaryReelCrankProps> = ({
     return {
       angle: Math.atan2(dy, dx),
       dist: Math.hypot(dx, dy),
+      radius: Math.min(rect.width, rect.height) * 0.5,
     };
   };
 
@@ -159,7 +162,8 @@ export const RotaryReelCrank: React.FC<RotaryReelCrankProps> = ({
     e.stopPropagation();
 
     const info = computePointerAngle(e.clientX, e.clientY);
-    if (!info || info.dist < MIN_RADIUS_PX) return;
+    const minRadius = info ? Math.max(8, info.radius * 0.2) : 8;
+    if (!info || info.dist < minRadius) return;
 
     const now = performance.now();
     const dt = Math.max(0.008, Math.min(0.08, (now - lastTimeRef.current) / 1000));
@@ -205,6 +209,10 @@ export const RotaryReelCrank: React.FC<RotaryReelCrankProps> = ({
   let activeColor = '#5a9b8e';
   if (fightWarning === 'snap' || tension > 0.84) {
     activeColor = '#ef4444';
+  } else if (fightWarning === 'jump') {
+    activeColor = '#38bdf8';
+  } else if (fightWarning === 'thrash') {
+    activeColor = '#f59e0b';
   } else if (fightWarning === 'snag') {
     activeColor = '#eab308';
   } else if (fightWarning === 'surge_slip' || isBackSpinning) {
@@ -218,25 +226,23 @@ export const RotaryReelCrank: React.FC<RotaryReelCrankProps> = ({
     else activeColor = '#d4a853';
   }
 
-  const sizeClass = fighting
-    ? 'h-[112px] w-[112px] sm:h-[126px] sm:w-[126px]'
-    : 'h-[92px] w-[92px] sm:h-[104px] sm:w-[104px]';
-
-  let labelText = fighting ? 'Turn Crank' : 'Spin Reel';
-  if (fightWarning === 'snap') labelText = 'Snap Risk!';
-  else if (fightWarning === 'snag') labelText = 'Snag! Ease / A·D';
-  else if (isBackSpinning || fightWarning === 'surge_slip') labelText = 'Drag Slip!';
-  else if (fightWarning === 'slack') labelText = 'Reel — Slack!';
-  else if (isCCW) labelText = 'Ease CCW';
-  else if (isCW) labelText = crankResistance > 0.58 ? 'Heavy Load' : 'Reeling CW';
+  let labelText = fighting ? 'Pusing Mesin' : 'Karau Tali';
+  if (fightWarning === 'snap') labelText = 'Risiko Putus!';
+  else if (fightWarning === 'jump') labelText = 'Ikan Meloncat!';
+  else if (fightWarning === 'thrash') labelText = 'Meronta Kuat!';
+  else if (fightWarning === 'snag') labelText = 'Sangkut! Longgar / A·D';
+  else if (isBackSpinning || fightWarning === 'surge_slip') labelText = 'Brek Gelincir!';
+  else if (fightWarning === 'slack') labelText = 'Kendur Sekejap!';
+  else if (isCCW) labelText = 'Longgar Tali';
+  else if (isCW) labelText = crankResistance > 0.58 ? 'Tarikan Berat' : 'Menggulung';
 
   return (
-    <div className="flex flex-col items-center gap-1 select-none shrink-0">
+    <div className="kp-crank-interactive flex flex-col items-center gap-0.5 select-none shrink-0">
       <div
         ref={containerRef}
         role="slider"
         tabIndex={0}
-        aria-label="Spinning reel crank. Drag clockwise to reel in, counter-clockwise to ease slack. Keyboard: hold R or Up Arrow to crank, Space to ease."
+        aria-label="Pemegang mesin pancing. Pusing ikut jam untuk karau masuk, lawan jam untuk longgarkan tali. Kekunci: tahan R atau Anak Panah Atas untuk karau, Space untuk longgar."
         aria-valuemin={MAX_CCW_RAD_S}
         aria-valuemax={MAX_CW_RAD_S}
         aria-valuenow={Math.round(engineVelocityRadS * 10) / 10}
@@ -245,9 +251,9 @@ export const RotaryReelCrank: React.FC<RotaryReelCrankProps> = ({
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         onLostPointerCapture={endDrag}
-        className={`relative ${sizeClass} touch-none cursor-grab active:cursor-grabbing rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f0cb78]`}
+        className={`kp-crank-dial ${fighting ? 'is-fighting' : ''} relative touch-none cursor-grab active:cursor-grabbing rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f0cb78]`}
       >
-        <svg viewBox="0 0 100 100" className="h-full w-full drop-shadow-lg">
+        <svg viewBox="0 0 100 100" className="h-full w-full drop-shadow-xl">
           <defs>
             <radialGradient id="reelHousing" cx="50%" cy="42%" r="54%">
               <stop offset="0%" stopColor="#26332c" />
@@ -355,16 +361,16 @@ export const RotaryReelCrank: React.FC<RotaryReelCrankProps> = ({
 
         {/* Static readable hub distance readout (pointer-events-none so dragging works anywhere!) */}
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="mt-[28px] rounded bg-[#0a0f0c]/88 px-1.5 py-0.5 text-center font-mono-num text-[10px] font-semibold leading-none text-[#eef2ee]">
+          <div className="mt-[28%] rounded bg-[#0a0f0c]/90 px-1.5 py-0.5 text-center font-mono-num text-[9px] sm:text-[10px] font-semibold leading-none text-[#eef2ee] border border-white/10">
             {lineDistanceM.toFixed(1)}m
           </div>
         </div>
       </div>
 
       {/* Quiet label underneath */}
-      <div className="flex items-center gap-1.5 text-[10px] font-medium tracking-wide text-[#cfd8d0]">
+      <div className="flex max-w-[132px] items-center justify-center gap-1 rounded bg-[#0a0f0c]/75 px-1.5 py-0.5 text-[9px] sm:text-[10px] font-medium leading-none tracking-wide text-[#cfd8d0] whitespace-nowrap">
         <span
-          className={fightWarning !== 'none' || isBackSpinning ? 'font-semibold' : undefined}
+          className={`truncate ${fightWarning !== 'none' || isBackSpinning ? 'font-semibold' : ''}`}
           style={{
             color:
               isCW || isCCW || fightWarning !== 'none' || isBackSpinning
@@ -374,8 +380,8 @@ export const RotaryReelCrank: React.FC<RotaryReelCrankProps> = ({
         >
           {labelText}
         </span>
-        <span aria-hidden="true" className="text-white/30">·</span>
-        <span className="font-mono-num text-[#9da8a0]">R / ↑</span>
+        <span aria-hidden="true" className="kp-crank-keyhint text-white/30">·</span>
+        <span className="kp-crank-keyhint font-mono-num text-[#9da8a0]">R / ↑</span>
       </div>
     </div>
   );

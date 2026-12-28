@@ -55,35 +55,35 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
             onClick={() => onOpenModal('characters')}
             className="hover:text-[#f0cb78] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Characters
+            Pemancing
           </button>
           <button
             type="button"
             onClick={() => onOpenModal('locations')}
             className="hover:text-[#f0cb78] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Locations
+            Lokasi
           </button>
           <button
             type="button"
             onClick={() => onOpenModal('tackle')}
             className="hover:text-[#f0cb78] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Gear &amp; Bait
+            Alat &amp; Umpan
           </button>
           <button
             type="button"
             onClick={() => onOpenModal('collection')}
             className="hover:text-[#f0cb78] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Collection
+            Koleksi
           </button>
           <button
             type="button"
             onClick={() => onOpenModal('profile')}
             className="hover:text-[#f0cb78] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Profile
+            Profil
           </button>
         </nav>
 
@@ -95,7 +95,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
           <button
             type="button"
             onClick={onToggleMute}
-            aria-label={settings.muted ? 'Unmute audio' : 'Mute audio'}
+            aria-label={settings.muted ? 'Hidupkan bunyi' : 'Senyapkan bunyi'}
             className="flex h-10 w-10 items-center justify-center rounded-md border border-white/15 bg-[#101914]/90 text-[#eef2ee] hover:border-[#d4a853]/60 transition-colors cursor-pointer"
           >
             {settings.muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
@@ -103,7 +103,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
           <button
             type="button"
             onClick={() => onOpenModal('settings')}
-            aria-label="Settings"
+            aria-label="Tetapan"
             className="flex h-10 w-10 items-center justify-center rounded-md border border-white/15 bg-[#101914]/90 text-[#eef2ee] hover:border-[#d4a853]/60 transition-colors cursor-pointer"
           >
             <Settings className="w-4 h-4" />
@@ -121,7 +121,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
             Angler&apos;s Legend
           </h1>
           <p className="mt-2.5 max-w-md text-sm sm:text-[15px] leading-relaxed text-[#cfd8d0]">
-            Fishing the hidden waters of Kampung Pisang. Choose your angler, rig your tackle, and battle native Perak river species.
+            Memancing perairan tersembunyi Kampung Pisang. Pilih pemancing anda, sediakan kelengkapan, dan bertarung dengan spesies asli Perak.
           </p>
 
           {/* Selectable Angler Quick Toggle (POI & K.E. with real uploaded photos) */}
@@ -151,7 +151,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
                       {char.name}
                     </div>
                     <div className="mt-0.5 text-[11px] text-[#aeb9b0]">
-                      {char.id === 'poi' ? 'Casting' : 'Heavy Fight'}
+                      {char.id === 'poi' ? 'Lontaran' : 'Tarikan Berat'}
                     </div>
                   </div>
                 </button>
@@ -167,7 +167,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
               className="inline-flex items-center gap-2.5 rounded-md bg-[#d4a853] px-6 py-3 text-sm sm:text-base font-bold text-[#0b120e] hover:bg-[#e3ba68] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Anchor className="w-4 h-4" />
-              Start Fishing as {activeChar.name}
+              Mula Memancing ({activeChar.name})
             </button>
             <button
               type="button"
@@ -175,7 +175,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
               className="inline-flex items-center gap-2 rounded-md border border-white/25 bg-[#101914]/90 px-4 py-3 text-sm font-semibold text-[#eef2ee] hover:border-[#d4a853]/70 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Users className="w-4 h-4" />
-              Inspect Anglers
+              Lihat Pemancing
             </button>
           </div>
         </div>
@@ -184,7 +184,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
         <div className="hidden md:flex flex-col items-end gap-1.5 text-right text-xs text-[#c7d1c8]">
           <div className="font-medium text-[#eef2ee]">{activeLoc.name}</div>
           <div className="font-mono-num">
-            {progress.totalLanded} Caught · {Object.keys(progress.bestCatchBySpecies).length}/3 Species
+            {progress.totalLanded} Tangkapan · {Object.keys(progress.bestCatchBySpecies).length}/3 Spesies
           </div>
         </div>
       </div>
@@ -197,7 +197,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
           className="flex flex-1 flex-col items-center gap-1 py-1 text-[11px] font-medium text-[#cfd8d0] hover:text-[#f0cb78] cursor-pointer"
         >
           <Users className="w-4 h-4" />
-          Anglers
+          Pemancing
         </button>
         <button
           type="button"
@@ -205,7 +205,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
           className="flex flex-1 flex-col items-center gap-1 py-1 text-[11px] font-medium text-[#cfd8d0] hover:text-[#f0cb78] cursor-pointer"
         >
           <MapPin className="w-4 h-4" />
-          Spots
+          Lokasi
         </button>
         <button
           type="button"
@@ -213,7 +213,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
           className="flex flex-1 flex-col items-center gap-1 py-1 text-[11px] font-medium text-[#cfd8d0] hover:text-[#f0cb78] cursor-pointer"
         >
           <Compass className="w-4 h-4" />
-          Gear
+          Alatan
         </button>
         <button
           type="button"
@@ -221,7 +221,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
           className="flex flex-1 flex-col items-center gap-1 py-1 text-[11px] font-medium text-[#cfd8d0] hover:text-[#f0cb78] cursor-pointer"
         >
           <BookOpen className="w-4 h-4" />
-          Logbook
+          Log
         </button>
         <button
           type="button"
@@ -229,7 +229,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
           className="flex flex-1 flex-col items-center gap-1 py-1 text-[11px] font-medium text-[#cfd8d0] hover:text-[#f0cb78] cursor-pointer"
         >
           <User className="w-4 h-4" />
-          Profile
+          Profil
         </button>
       </div>
     </div>

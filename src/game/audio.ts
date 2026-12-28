@@ -7,8 +7,10 @@ class FishingAudioEngine {
   private sfxGain: GainNode | null = null;
   private ambienceGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
+  private windGain: GainNode | null = null;
   private riverSource: AudioBufferSourceNode | null = null;
   private rainSource: AudioBufferSourceNode | null = null;
+  private windSource: AudioBufferSourceNode | null = null;
   private musicTimer: number | null = null;
   private birdTimer: number | null = null;
   private reelClickTimer = 0;
@@ -45,11 +47,13 @@ class FishingAudioEngine {
       this.sfxGain = this.ctx.createGain();
       this.ambienceGain = this.ctx.createGain();
       this.rainGain = this.ctx.createGain();
+      this.windGain = this.ctx.createGain();
 
       this.musicGain.connect(this.masterGain);
       this.sfxGain.connect(this.masterGain);
       this.ambienceGain.connect(this.sfxGain);
       this.rainGain.connect(this.sfxGain);
+      this.windGain.connect(this.sfxGain);
       this.masterGain.connect(this.ctx.destination);
 
       this.initialized = true;
@@ -71,6 +75,10 @@ class FishingAudioEngine {
     this.sfxGain.gain.setTargetAtTime(settings.sfxVolume, now, 0.06);
     const rainTarget = settings.weather === 'rain' ? 0.32 : settings.weather === 'cloudy' ? 0.04 : 0.0;
     this.rainGain.gain.setTargetAtTime(rainTarget, now, 0.4);
+    if (this.windGain) {
+      const windTarget = settings.weather === 'rain' ? 0.14 : settings.weather === 'cloudy' ? 0.085 : 0.055;
+      this.windGain.gain.setTargetAtTime(windTarget, now, 0.5);
+    }
   }
 
   public setMusicPlaying(active: boolean): void {
@@ -143,6 +151,32 @@ class FishingAudioEngine {
     this.rainSource.connect(rainFilter);
     rainFilter.connect(this.rainGain);
     this.rainSource.start();
+
+    // Gentle tropical breeze rustling through riverside palms & canopy
+    if (this.windGain) {
+      const windBuffer = this.createNoiseBuffer(5.0, true);
+      this.windSource = this.ctx.createBufferSource();
+      this.windSource.buffer = windBuffer;
+      this.windSource.loop = true;
+
+      const windFilter = this.ctx.createBiquadFilter();
+      windFilter.type = 'bandpass';
+      windFilter.frequency.value = 620;
+      windFilter.Q.value = 0.55;
+
+      const windLfo = this.ctx.createOscillator();
+      const windLfoGain = this.ctx.createGain();
+      windLfo.frequency.value = 0.13;
+      windLfoGain.gain.value = 260;
+      windLfo.connect(windLfoGain);
+      windLfoGain.connect(windFilter.frequency);
+      windLfo.start();
+
+      this.windGain.gain.value = this.settings.weather === 'rain' ? 0.14 : 0.055;
+      this.windSource.connect(windFilter);
+      windFilter.connect(this.windGain);
+      this.windSource.start();
+    }
 
     if (this.musicPlaying && this.musicTimer === null) {
       this.startMusicLoop();
@@ -218,10 +252,34 @@ class FishingAudioEngine {
       if (!this.ctx || !this.sfxGain || this.settings.muted) return;
       if (this.settings.timeOfDay === 'night') {
         if (Math.random() < 0.45) this.playFrogCroak();
+        if (Math.random() < 0.5) this.playCricketChirp();
+      } else if (this.settings.timeOfDay === 'dusk') {
+        if (Math.random() < 0.35) this.playCricketChirp();
+        if (Math.random() < 0.28) this.playBirdChirp();
       } else {
         if (Math.random() < 0.4) this.playBirdChirp();
       }
     }, 3400);
+  }
+
+  private playCricketChirp(): void {
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+    const freq = 3950 + Math.random() * 480;
+    for (let p = 0; p < 3; p++) {
+      const start = now + p * 0.055;
+      const osc = this.ctx.createOscillator();
+      const env = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      env.gain.setValueAtTime(0.0005, start);
+      env.gain.linearRampToValueAtTime(0.011, start + 0.008);
+      env.gain.exponentialRampToValueAtTime(0.0004, start + 0.042);
+      osc.connect(env);
+      env.connect(this.sfxGain);
+      osc.start(start);
+      osc.stop(start + 0.048);
+    }
   }
 
   private playBirdChirp(): void {

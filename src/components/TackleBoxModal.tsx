@@ -18,6 +18,24 @@ interface TackleBoxModalProps {
   onBuyBait: (id: string, price: number) => void;
 }
 
+const CATEGORY_LABEL: Record<string, string> = {
+  'Natural Bait': 'Umpan Semula Jadi',
+  'Artificial Lure': 'Gewang Tiruan',
+  'Live Bait': 'Umpan Hidup',
+};
+
+const POWER_LABEL: Record<string, string> = {
+  Light: 'Ringan',
+  Medium: 'Sederhana',
+  'Medium-Heavy': 'Sederhana-Berat',
+};
+
+const MATERIAL_LABEL: Record<string, string> = {
+  Monofilament: 'Monofilamen',
+  Fluorocarbon: 'Fluorokarbon',
+  Braided: 'Sulam (Braided)',
+};
+
 export const TackleBoxModal: React.FC<TackleBoxModalProps> = ({
   progress,
   onClose,
@@ -33,10 +51,10 @@ export const TackleBoxModal: React.FC<TackleBoxModalProps> = ({
   const [tab, setTab] = useState<TackleTab>('baits');
 
   const tabs: { id: TackleTab; label: string }[] = [
-    { id: 'baits', label: 'Bait & Lures' },
-    { id: 'rods', label: 'Rods' },
-    { id: 'reels', label: 'Reels' },
-    { id: 'lines', label: 'Lines' },
+    { id: 'baits', label: 'Umpan & Gewang' },
+    { id: 'rods', label: 'Joran' },
+    { id: 'reels', label: 'Mesin' },
+    { id: 'lines', label: 'Tali' },
   ];
 
   return (
@@ -45,16 +63,16 @@ export const TackleBoxModal: React.FC<TackleBoxModalProps> = ({
         <div className="flex items-center justify-between gap-4 border-b border-white/10 px-5 py-4">
           <div>
             <h2 className="font-display text-2xl font-bold tracking-wide text-[#f2f4f0]">
-              Tackle Box &amp; Gear Shop
+              Kotak Alatan &amp; Kedai
             </h2>
             <p className="text-xs text-[#aeb9b0]">
-              Balance: <span className="font-mono-num font-semibold text-[#f0cb78]">RM {progress.coinsRm}</span> · Swap rigs anytime without leaving Sungai Kinta.
+              Baki: <span className="font-mono-num font-semibold text-[#f0cb78]">RM {progress.coinsRm}</span> · Tukar kelengkapan bila-bila masa tanpa meninggalkan Kampung Pisang.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close tackle box"
+            aria-label="Tutup kotak alatan"
             className="flex h-10 w-10 items-center justify-center rounded-md border border-white/15 bg-[#16201a] text-[#eef2ee] hover:border-[#d4a853]/60 cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -99,7 +117,7 @@ export const TackleBoxModal: React.FC<TackleBoxModalProps> = ({
                             {bait.name}
                           </h3>
                           <p className="text-[11px] text-[#d4a853]">
-                            {bait.category} · {bait.targetText}
+                            {CATEGORY_LABEL[bait.category] ?? bait.category} · {bait.targetText}
                           </p>
                         </div>
                         <span
@@ -113,11 +131,11 @@ export const TackleBoxModal: React.FC<TackleBoxModalProps> = ({
                     </div>
                     <div className="mt-4 flex items-center justify-between pt-3 border-t border-white/10">
                       <span className="font-mono-num text-xs text-[#aeb9b0]">
-                        {owned ? 'Owned' : `RM ${bait.priceRm}`}
+                        {owned ? 'Dimiliki' : `RM ${bait.priceRm}`}
                       </span>
                       {equipped ? (
                         <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#f0cb78]">
-                          <Check className="w-3.5 h-3.5" /> Rigged
+                          <Check className="w-3.5 h-3.5" /> Dipasang
                         </span>
                       ) : owned ? (
                         <button
@@ -125,7 +143,7 @@ export const TackleBoxModal: React.FC<TackleBoxModalProps> = ({
                           onClick={() => onEquipBait(bait.id)}
                           className="rounded-md bg-[#23342a] px-3.5 py-1.5 text-xs font-semibold text-[#eef2ee] hover:bg-[#2d4236] cursor-pointer"
                         >
-                          Equip
+                          Pasang
                         </button>
                       ) : (
                         <button
@@ -135,7 +153,7 @@ export const TackleBoxModal: React.FC<TackleBoxModalProps> = ({
                           className="inline-flex items-center gap-1.5 rounded-md bg-[#d4a853] px-3.5 py-1.5 text-xs font-bold text-[#0b120e] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                         >
                           <ShoppingBag className="w-3.5 h-3.5" />
-                          Buy RM {bait.priceRm}
+                          Beli RM {bait.priceRm}
                         </button>
                       )}
                     </div>
@@ -161,14 +179,14 @@ export const TackleBoxModal: React.FC<TackleBoxModalProps> = ({
                     <div>
                       <h3 className="font-display text-xl font-bold text-[#f2f4f0]">{rod.name}</h3>
                       <p className="text-xs text-[#d4a853]">
-                        {rod.power} Action · {rod.lengthFt} · Max Tension {rod.maxTensionKg} kg · Cast {rod.castRangeM} m
+                        Aksi {POWER_LABEL[rod.power] ?? rod.power} · {rod.lengthFt} · Tegangan Maks {rod.maxTensionKg} kg · Lontaran {rod.castRangeM} m
                       </p>
                       <p className="mt-1.5 text-xs text-[#bcc6be]">{rod.description}</p>
                     </div>
                     <div className="shrink-0">
                       {equipped ? (
                         <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#f0cb78]">
-                          <Check className="w-4 h-4" /> Equipped
+                          <Check className="w-4 h-4" /> Dipasang
                         </span>
                       ) : owned ? (
                         <button
@@ -176,7 +194,7 @@ export const TackleBoxModal: React.FC<TackleBoxModalProps> = ({
                           onClick={() => onEquipRod(rod.id)}
                           className="rounded-md bg-[#23342a] px-4 py-2 text-xs font-semibold text-[#eef2ee] hover:bg-[#2d4236] cursor-pointer"
                         >
-                          Equip Rod
+                          Pasang Joran
                         </button>
                       ) : (
                         <button
@@ -186,7 +204,7 @@ export const TackleBoxModal: React.FC<TackleBoxModalProps> = ({
                           className="inline-flex items-center gap-1.5 rounded-md bg-[#d4a853] px-4 py-2 text-xs font-bold text-[#0b120e] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                         >
                           <ShoppingBag className="w-3.5 h-3.5" />
-                          Buy RM {rod.priceRm}
+                          Beli RM {rod.priceRm}
                         </button>
                       )}
                     </div>
@@ -212,14 +230,14 @@ export const TackleBoxModal: React.FC<TackleBoxModalProps> = ({
                     <div>
                       <h3 className="font-display text-xl font-bold text-[#f2f4f0]">{reel.name}</h3>
                       <p className="text-xs text-[#d4a853]">
-                        Spinning Size {reel.size} · Max Drag {reel.maxDragKg} kg · Retrieve {reel.retrieveSpeed}
+                        Saiz Spinning {reel.size} · Brek Maks {reel.maxDragKg} kg · Kelajuan Karau {reel.retrieveSpeed}
                       </p>
                       <p className="mt-1.5 text-xs text-[#bcc6be]">{reel.description}</p>
                     </div>
                     <div className="shrink-0">
                       {equipped ? (
                         <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#f0cb78]">
-                          <Check className="w-4 h-4" /> Equipped
+                          <Check className="w-4 h-4" /> Dipasang
                         </span>
                       ) : owned ? (
                         <button
@@ -227,7 +245,7 @@ export const TackleBoxModal: React.FC<TackleBoxModalProps> = ({
                           onClick={() => onEquipReel(reel.id)}
                           className="rounded-md bg-[#23342a] px-4 py-2 text-xs font-semibold text-[#eef2ee] hover:bg-[#2d4236] cursor-pointer"
                         >
-                          Equip Reel
+                          Pasang Mesin
                         </button>
                       ) : (
                         <button
@@ -237,7 +255,7 @@ export const TackleBoxModal: React.FC<TackleBoxModalProps> = ({
                           className="inline-flex items-center gap-1.5 rounded-md bg-[#d4a853] px-4 py-2 text-xs font-bold text-[#0b120e] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                         >
                           <ShoppingBag className="w-3.5 h-3.5" />
-                          Buy RM {reel.priceRm}
+                          Beli RM {reel.priceRm}
                         </button>
                       )}
                     </div>
@@ -263,13 +281,13 @@ export const TackleBoxModal: React.FC<TackleBoxModalProps> = ({
                     <div>
                       <h3 className="font-display text-xl font-bold text-[#f2f4f0]">{line.name}</h3>
                       <p className="text-xs text-[#d4a853]">
-                        {line.material} · Test {line.testLb} lb · Strength ×{line.strengthMultiplier.toFixed(2)}
+                        {MATERIAL_LABEL[line.material] ?? line.material} · Ujian {line.testLb} lb · Kekuatan ×{line.strengthMultiplier.toFixed(2)}
                       </p>
                     </div>
                     <div className="shrink-0">
                       {equipped ? (
                         <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#f0cb78]">
-                          <Check className="w-4 h-4" /> Spooled
+                          <Check className="w-4 h-4" /> Dipasang
                         </span>
                       ) : owned ? (
                         <button
@@ -277,7 +295,7 @@ export const TackleBoxModal: React.FC<TackleBoxModalProps> = ({
                           onClick={() => onEquipLine(line.id)}
                           className="rounded-md bg-[#23342a] px-4 py-2 text-xs font-semibold text-[#eef2ee] hover:bg-[#2d4236] cursor-pointer"
                         >
-                          Equip Line
+                          Pasang Tali
                         </button>
                       ) : (
                         <button
@@ -287,7 +305,7 @@ export const TackleBoxModal: React.FC<TackleBoxModalProps> = ({
                           className="inline-flex items-center gap-1.5 rounded-md bg-[#d4a853] px-4 py-2 text-xs font-bold text-[#0b120e] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                         >
                           <ShoppingBag className="w-3.5 h-3.5" />
-                          Buy RM {line.priceRm}
+                          Beli RM {line.priceRm}
                         </button>
                       )}
                     </div>

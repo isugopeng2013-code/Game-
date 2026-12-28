@@ -213,7 +213,18 @@ export interface LiveCatchPayload {
   isPersonalBestLength: boolean;
 }
 
-export type FightWarningType = 'none' | 'slack' | 'snap' | 'surge_slip' | 'snag';
+export interface FishFightProfile {
+  thrashFreq: number; // Headshake oscillation speed (Hz)
+  thrashStrength: number; // 0.5..1.5 torque/vibration intensity
+  dartRate: number; // Seconds between erratic lateral direction flips
+  jumpChance: number; // 0..1 chance to breach on surge/thrash burst
+  jumpHeight: number; // Peak jump arc height in meters above water
+  jumpDuration: number; // Airtime duration in seconds
+  jumpTwistRate: number; // Body twist/flail speed while airborne
+  bottomGrind: number; // 0..1 tendency to stay deep/heavy
+}
+
+export type FightWarningType = 'none' | 'slack' | 'snap' | 'surge_slip' | 'snag' | 'jump' | 'thrash';
 
 export type FightAudioPhase =
   | 'idle'
@@ -279,5 +290,11 @@ export interface HudSnapshot {
   anglerX: number;
   targetX: number;
   targetZ: number;
+  aimZone?: 'kiri' | 'tengah' | 'kanan';
+  aimGapActive?: boolean;
+  aimGapLabel?: string | null;
+  fishJumping?: boolean;
+  fishThrashing?: boolean;
+  fightCue?: string | null;
   activeFishCount: number;
 }

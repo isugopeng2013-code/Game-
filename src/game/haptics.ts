@@ -27,6 +27,12 @@ export const haptics = {
   heavyFight(enabled: boolean) {
     pulse([105, 32, 125, 32, 145], enabled);
   },
+  fishJump(enabled: boolean) {
+    pulse([65, 28, 120, 35, 50], enabled);
+  },
+  fishThrash(enabled: boolean) {
+    pulse([26, 22, 26, 22, 36], enabled);
+  },
   nearBank(enabled: boolean) {
     pulse([45, 95, 35], enabled);
   },

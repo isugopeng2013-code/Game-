@@ -22,7 +22,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
         }`}
       >
         <Download className="w-4 h-4" />
-        Install App
+        Pasang Aplikasi
       </button>
     );
   }
@@ -38,7 +38,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
           }`}
         >
           <Download className="w-4 h-4" />
-          Install on iOS
+          Pasang pada iOS
         </button>
 
         {showIOSGuide && (
@@ -46,28 +46,28 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
             <div className="w-full max-w-sm rounded-lg border border-white/15 bg-[#121a15] p-6 text-[#eef2ee]">
               <div className="flex items-center justify-between gap-4">
                 <h3 className="font-display text-xl font-semibold tracking-wide">
-                  Install on iPhone or iPad
+                  Pasang pada iPhone atau iPad
                 </h3>
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
-                  aria-label="Close"
+                  aria-label="Tutup"
                   className="p-1 text-white/60 hover:text-white cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
               <p className="mt-3 text-sm leading-relaxed text-[#cfd8d0]">
-                1. Tap the <strong>Share</strong> button in Safari.
+                1. Ketik butang <strong>Kongsi</strong> dalam Safari.
                 <br />
-                2. Scroll down and select <strong>Add to Home Screen</strong>.
+                2. Tatal ke bawah dan pilih <strong>Tambah ke Skrin Utama</strong>.
               </p>
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
                 className="mt-5 w-full rounded-md bg-[#d4a853] py-2.5 text-sm font-semibold text-[#0b120e] hover:bg-[#e1ba6a] transition-colors cursor-pointer"
               >
-                Done
+                Selesai
               </button>
             </div>
           </div>

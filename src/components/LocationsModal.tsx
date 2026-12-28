@@ -9,6 +9,12 @@ interface LocationsModalProps {
   onLaunchLocation: (locationId: string) => void;
 }
 
+const WATER_TYPE_LABEL: Record<string, string> = {
+  River: 'Sungai',
+  'Mining Lake': 'Lombong',
+  Reservoir: 'Takungan',
+};
+
 export const LocationsModal: React.FC<LocationsModalProps> = ({
   selectedLocationId,
   onClose,
@@ -23,16 +29,16 @@ export const LocationsModal: React.FC<LocationsModalProps> = ({
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
           <div>
             <h2 className="font-display text-2xl font-bold tracking-wide text-[#f2f4f0]">
-              Kampung Pisang Fishing Map
+              Peta Memancing Kampung Pisang
             </h2>
             <p className="text-xs text-[#aeb9b0]">
-              Batu Gajah, Perak · All 8 fishing spots are open and playable with unique 3D terrain &amp; water conditions.
+              Batu Gajah, Perak · Semua 8 lokasi boleh dipilih dan dimainkan dengan bentuk muka bumi &amp; air 3D berbeza.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label="Tutup peta lokasi"
             className="flex h-10 w-10 items-center justify-center rounded-md border border-white/15 bg-[#16201a] text-[#eef2ee] hover:border-[#d4a853]/60 cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -78,7 +84,7 @@ export const LocationsModal: React.FC<LocationsModalProps> = ({
 
               <div className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1.5 text-[11px] font-medium text-[#aeb9b0]">
                 <Compass className="w-3.5 h-3.5 text-[#d4a853]" />
-                Kampung Pisang Waters (8 Playable)
+                Perairan Kampung Pisang (8 Lokasi Aktif)
               </div>
 
               {LOCATIONS.map((loc) => {
@@ -125,7 +131,7 @@ export const LocationsModal: React.FC<LocationsModalProps> = ({
                         isActive ? 'text-emerald-300' : 'text-[#f0cb78]'
                       }`}
                     >
-                      {isActive ? 'Active' : 'Playable'}
+                      {isActive ? 'Aktif' : 'Boleh Main'}
                     </span>
                   </button>
                 );
@@ -137,7 +143,7 @@ export const LocationsModal: React.FC<LocationsModalProps> = ({
           <div className="lg:col-span-5 flex flex-col justify-between rounded-lg border border-white/12 bg-[#131d17] p-5">
             <div>
               <div className="text-xs font-medium text-[#d4a853]">
-                {selectedLoc.waterType} · {selectedLoc.difficultyLabel}
+                {WATER_TYPE_LABEL[selectedLoc.waterType] ?? selectedLoc.waterType} · {selectedLoc.difficultyLabel}
               </div>
               <h3 className="mt-1 font-display text-3xl font-bold leading-tight text-[#f2f4f0]">
                 {selectedLoc.name}
@@ -149,22 +155,22 @@ export const LocationsModal: React.FC<LocationsModalProps> = ({
 
               <div className="mt-5 space-y-3 border-t border-white/10 pt-4 text-xs">
                 <div className="flex justify-between gap-4">
-                  <span className="text-[#8c978e]">Depth Range</span>
+                  <span className="text-[#8c978e]">Julat Kedalaman</span>
                   <span className="font-mono-num text-[#eef2ee]">{selectedLoc.depthMeters}</span>
                 </div>
                 <div className="flex justify-between gap-4">
-                  <span className="text-[#8c978e]">Bed &amp; Structure</span>
+                  <span className="text-[#8c978e]">Dasar &amp; Struktur</span>
                   <span className="text-right text-[#eef2ee]">{selectedLoc.bottomType}</span>
                 </div>
                 <div className="flex justify-between gap-4">
-                  <span className="text-[#8c978e]">Target Species</span>
+                  <span className="text-[#8c978e]">Spesies Sasaran</span>
                   <span className="text-right text-[#eef2ee]">{selectedLoc.speciesList.join(' · ')}</span>
                 </div>
               </div>
 
               {selectedLoc.isDraftName && (
                 <p className="mt-4 text-xs leading-relaxed text-[#d4a853]">
-                  Working location name — subject to confirmation by Kampung Pisang residents.
+                  Nama lokasi sementara — tertakluk kepada pengesahan penduduk Kampung Pisang.
                 </p>
               )}
             </div>
@@ -177,7 +183,7 @@ export const LocationsModal: React.FC<LocationsModalProps> = ({
               >
                 <Anchor className="w-4 h-4 shrink-0" />
                 <span className="truncate">
-                  {isCurrentActive ? `Fish ${selectedLoc.name}` : `Launch ${selectedLoc.name}`}
+                  {isCurrentActive ? `Pancing di ${selectedLoc.name}` : `Pergi ke ${selectedLoc.name}`}
                 </span>
               </button>
             </div>

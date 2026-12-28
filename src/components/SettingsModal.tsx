@@ -12,23 +12,23 @@ interface SettingsModalProps {
 }
 
 const TIMES: { id: TimeOfDay; label: string }[] = [
-  { id: 'morning', label: 'Morning' },
-  { id: 'noon', label: 'Noon' },
-  { id: 'afternoon', label: 'Afternoon' },
-  { id: 'dusk', label: 'Dusk' },
-  { id: 'night', label: 'Night' },
+  { id: 'morning', label: 'Pagi' },
+  { id: 'noon', label: 'Tengah Hari' },
+  { id: 'afternoon', label: 'Petang' },
+  { id: 'dusk', label: 'Senja' },
+  { id: 'night', label: 'Malam' },
 ];
 
 const WEATHERS: { id: WeatherType; label: string }[] = [
-  { id: 'clear', label: 'Clear' },
-  { id: 'cloudy', label: 'Overcast' },
-  { id: 'rain', label: 'Rain' },
+  { id: 'clear', label: 'Cerah' },
+  { id: 'cloudy', label: 'Mendung' },
+  { id: 'rain', label: 'Hujan' },
 ];
 
 const QUALITIES: { id: VisualQuality; label: string; note: string }[] = [
-  { id: 'low', label: 'Low', note: 'Best for older Android & battery' },
-  { id: 'medium', label: 'Medium', note: 'Balanced reflections & mist' },
-  { id: 'high', label: 'High', note: 'Full sky/water sheen & shadows' },
+  { id: 'low', label: 'Rendah', note: 'Sesuai untuk Android lama & jimat bateri' },
+  { id: 'medium', label: 'Sederhana', note: 'Imbangan pantulan air & kabus' },
+  { id: 'high', label: 'Tinggi', note: 'Kilauan air, langit & bayang penuh' },
 ];
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -48,12 +48,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-white/15 bg-[#0f1712]">
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
           <h2 className="font-display text-2xl font-bold tracking-wide text-[#f2f4f0]">
-            Settings &amp; Controls
+            Tetapan &amp; Kawalan
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close settings"
+            aria-label="Tutup tetapan"
             className="flex h-10 w-10 items-center justify-center rounded-md border border-white/15 bg-[#16201a] text-[#eef2ee] hover:border-[#d4a853]/60 cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -71,12 +71,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#16201a] px-3 py-1.5 text-xs font-medium text-[#eef2ee] cursor-pointer"
               >
                 {settings.muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-                {settings.muted ? 'Muted' : 'Audio On'}
+                {settings.muted ? 'Senyap' : 'Bunyi Hidup'}
               </button>
             </div>
             <label className="block space-y-1">
               <div className="flex justify-between text-xs text-[#cfd8d0]">
-                <span>Master Volume</span>
+                <span>Kelantangan Utama</span>
                 <span className="font-mono-num">{Math.round(settings.masterVolume * 100)}%</span>
               </div>
               <input
@@ -91,7 +91,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </label>
             <label className="block space-y-1">
               <div className="flex justify-between text-xs text-[#cfd8d0]">
-                <span>Theme Music</span>
+                <span>Muzik Tema</span>
                 <span className="font-mono-num">{Math.round(settings.musicVolume * 100)}%</span>
               </div>
               <input
@@ -106,7 +106,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </label>
             <label className="block space-y-1">
               <div className="flex justify-between text-xs text-[#cfd8d0]">
-                <span>River Ambience &amp; Reel SFX</span>
+                <span>Suasana Sungai &amp; Kesan Bunyi</span>
                 <span className="font-mono-num">{Math.round(settings.sfxVolume * 100)}%</span>
               </div>
               <input
@@ -125,11 +125,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <section className="space-y-2 border-t border-white/10 pt-5">
             <div className="flex items-center justify-between gap-4">
               <div>
-                <h3 className="text-xs font-semibold text-[#d4a853]">Phone Vibration (Haptics)</h3>
+                <h3 className="text-xs font-semibold text-[#d4a853]">Getaran Telefon (Haptik)</h3>
                 <p className="text-xs text-[#9da8a0]">
                   {vibeOk
-                    ? 'Web Vibration API detected for bites, fish runs, and catches.'
-                    : 'Not supported by this browser or device. Tested best on Android Chrome.'}
+                    ? 'Web Vibration API dikesan untuk ragutan, larian ikan dan tangkapan.'
+                    : 'Tidak disokong oleh pelayar atau peranti ini. Paling baik pada Android Chrome.'}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -142,7 +142,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       : 'border-white/15 bg-[#131d17] text-[#9da8a0]'
                   }`}
                 >
-                  {settings.hapticsEnabled ? 'On' : 'Off'}
+                  {settings.hapticsEnabled ? 'Hidup' : 'Mati'}
                 </button>
                 <button
                   type="button"
@@ -150,7 +150,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-[#16201a] px-2.5 py-1.5 text-xs text-[#eef2ee] cursor-pointer"
                 >
                   <Smartphone className="w-3.5 h-3.5" />
-                  Test
+                  Uji
                 </button>
               </div>
             </div>
@@ -158,9 +158,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* Atmosphere & Camera */}
           <section className="space-y-3 border-t border-white/10 pt-5">
-            <h3 className="text-xs font-semibold text-[#d4a853]">River Atmosphere &amp; Camera</h3>
+            <h3 className="text-xs font-semibold text-[#d4a853]">Suasana &amp; Kamera</h3>
             <div>
-              <div className="mb-1.5 text-xs text-[#cfd8d0]">Time of Day</div>
+              <div className="mb-1.5 text-xs text-[#cfd8d0]">Waktu</div>
               <div className="flex flex-wrap gap-1.5">
                 {TIMES.map((t) => (
                   <button
@@ -179,7 +179,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
             <div>
-              <div className="mb-1.5 text-xs text-[#cfd8d0]">Weather</div>
+              <div className="mb-1.5 text-xs text-[#cfd8d0]">Cuaca</div>
               <div className="flex flex-wrap gap-1.5">
                 {WEATHERS.map((w) => (
                   <button
@@ -198,7 +198,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
             <div>
-              <div className="mb-1.5 text-xs text-[#cfd8d0]">Default Camera</div>
+              <div className="mb-1.5 text-xs text-[#cfd8d0]">Kamera Utama</div>
               <div className="flex gap-2">
                 {(['third', 'first'] as CameraMode[]).map((cam) => (
                   <button
@@ -211,13 +211,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         : 'bg-[#16201a] text-[#cfd8d0] border border-white/10'
                     }`}
                   >
-                    {cam === 'third' ? 'Third-Person' : 'First-Person'}
+                    {cam === 'third' ? 'Orang Ketiga' : 'Orang Pertama'}
                   </button>
                 ))}
               </div>
             </div>
             <div>
-              <div className="mb-1.5 text-xs text-[#cfd8d0]">Graphics Quality</div>
+              <div className="mb-1.5 text-xs text-[#cfd8d0]">Kualiti Grafik</div>
               <div className="grid grid-cols-3 gap-2">
                 {QUALITIES.map((q) => (
                   <button
@@ -246,12 +246,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* Controls Reference */}
           <section className="space-y-2 border-t border-white/10 pt-5 text-xs text-[#bcc6be]">
-            <h3 className="font-semibold text-[#d4a853]">Controls Guide</h3>
+            <h3 className="font-semibold text-[#d4a853]">Panduan Kawalan</h3>
             <p>
-              <strong className="text-[#eef2ee]">Desktop:</strong> Move mouse over water to aim · Hold <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space</kbd> to charge &amp; cast · Tap <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space</kbd> on strike to hook · Press <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">X</kbd> to cycle depth · Drag reel crank clockwise (or hold <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">R</kbd> / <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">↑</kbd>) to reel in · Hold <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space</kbd> to ease slack · <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">A/D</kbd> walk jetty · <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">W/S</kbd> or <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">↓</kbd> adjust drag · <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Q</kbd> retrieve line.
+              <strong className="text-[#eef2ee]">Komputer:</strong> Gerak tetikus atas air untuk halakan sasaran · Tekan <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">1</kbd>/<kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">2</kbd>/<kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">3</kbd> untuk Kiri/Tengah/Kanan atau <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">G</kbd> untuk Celah Batu/Kayu · Tahan <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space</kbd> untuk cas &amp; lontar · Tekan <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space</kbd> bila ikan meragut untuk sentap · Tekan <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">X</kbd> tukar kedalaman · Pusing pemegang mesin mengikut arah jam (atau tahan <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">R</kbd> / <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">↑</kbd>) untuk karau · Tahan <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Space</kbd> untuk kendurkan tali · <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">A/D</kbd> jalan di jeti · <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">W/S</kbd> atau <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">↓</kbd> laras brek · <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono">Q</kbd> gulung balik tali.
             </p>
             <p>
-              <strong className="text-[#eef2ee]">Mobile / Touch:</strong> Drag on water to aim · Tap <strong>Depth</strong> to set depth · Hold <strong>Cast</strong> and release · Tap <strong>HOOK</strong> when struck · Spin the <strong>rotary crank</strong> clockwise to reel in (counter-clockwise to ease slack) and adjust <strong>Drag +/-</strong> during runs.
+              <strong className="text-[#eef2ee]">Telefon / Sentuh:</strong> Ketik atau seret pada air untuk sasaran · Gunakan butang <strong>Kiri / Tengah / Kanan / Celah Batu/Kayu</strong> · Ketik <strong>Dalam</strong> untuk set kedalaman · Tahan <strong>Lontar</strong> dan lepas · Ketik <strong>SENTAP</strong> bila ikan meragut · Pusing <strong>engkol mesin</strong> ikut arah jam untuk karau (lawan jam untuk kendurkan tali) dan laras <strong>Brek +/-</strong> semasa lawan ikan.
             </p>
           </section>
 
@@ -263,7 +263,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               onClick={onResetProgress}
               className="rounded-md border border-red-400/35 bg-red-950/30 px-3.5 py-2 text-xs font-medium text-red-200 hover:bg-red-950/60 cursor-pointer"
             >
-              Reset Saved Data
+              Set Semula Data Simpanan
             </button>
           </section>
         </div>

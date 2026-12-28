@@ -8,6 +8,12 @@ interface CollectionModalProps {
   onClose: () => void;
 }
 
+const DEPTH_ZONE_LABEL: Record<string, string> = {
+  bottom: 'Dasar',
+  mid: 'Pertengahan',
+  surface: 'Permukaan',
+};
+
 export const CollectionModal: React.FC<CollectionModalProps> = ({ progress, onClose }) => {
   const [view, setView] = useState<'caught' | 'catalog'>('caught');
 
@@ -17,17 +23,17 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({ progress, onCl
         <div className="flex items-center justify-between gap-4 border-b border-white/10 px-5 py-4">
           <div>
             <h2 className="font-display text-2xl font-bold tracking-wide text-[#f2f4f0]">
-              Fish Collection &amp; Records
+              Koleksi &amp; Rekod Ikan
             </h2>
             <p className="text-xs text-[#aeb9b0]">
-              <span className="font-mono-num">{progress.totalLanded}</span> total landed ·{' '}
-              <span className="font-mono-num">{Object.keys(progress.bestCatchBySpecies).length}/3</span> Sungai Kinta species logged
+              <span className="font-mono-num">{progress.totalLanded}</span> jumlah tangkapan ·{' '}
+              <span className="font-mono-num">{Object.keys(progress.bestCatchBySpecies).length}/3</span> spesies Kampung Pisang direkodkan
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close collection"
+            aria-label="Tutup koleksi"
             className="flex h-10 w-10 items-center justify-center rounded-md border border-white/15 bg-[#16201a] text-[#eef2ee] hover:border-[#d4a853]/60 cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -42,7 +48,7 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({ progress, onCl
               view === 'caught' ? 'bg-[#1f2e25] text-[#f0cb78]' : 'text-[#aeb9b0] hover:text-white'
             }`}
           >
-            Active Species &amp; Log
+            Spesies Aktif &amp; Log
           </button>
           <button
             type="button"
@@ -51,7 +57,7 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({ progress, onCl
               view === 'catalog' ? 'bg-[#1f2e25] text-[#f0cb78]' : 'text-[#aeb9b0] hover:text-white'
             }`}
           >
-            Kampung Pisang Roadmap ({FUTURE_CATALOG_SPECIES.length})
+            Pelan Hala Tuju Kampung Pisang ({FUTURE_CATALOG_SPECIES.length})
           </button>
         </div>
 
@@ -83,20 +89,20 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({ progress, onCl
                       </p>
                       <div className="mt-4 space-y-1 border-t border-white/10 pt-3 text-xs font-mono-num">
                         <div className="flex justify-between">
-                          <span className="text-[#8c978e]">Best Weight</span>
+                          <span className="text-[#8c978e]">Rekod Berat</span>
                           <span className="text-[#eef2ee]">
                             {best ? `${best.weightKg.toFixed(2)} kg` : '—'}
                           </span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-[#8c978e]">Best Length</span>
+                          <span className="text-[#8c978e]">Rekod Panjang</span>
                           <span className="text-[#eef2ee]">
                             {best ? `${best.lengthCm} cm` : '—'}
                           </span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-[#8c978e]">Habitat Zone</span>
-                          <span className="text-[#d4a853] capitalize">{sp.depthZone}</span>
+                          <span className="text-[#8c978e]">Zon Habitat</span>
+                          <span className="text-[#d4a853]">{DEPTH_ZONE_LABEL[sp.depthZone] ?? sp.depthZone}</span>
                         </div>
                       </div>
                     </div>
@@ -107,22 +113,22 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({ progress, onCl
               {/* Recent Catch History */}
               <div>
                 <h3 className="font-display text-lg font-bold tracking-wide text-[#f2f4f0] mb-3">
-                  Recent Catches
+                  Tangkapan Terkini
                 </h3>
                 {progress.catches.length === 0 ? (
                   <p className="rounded-lg border border-white/10 bg-[#131d17] p-6 text-center text-sm text-[#9da8a0]">
-                    No fish logged yet. Cast into Sungai Kinta to record your first Baung, Lampam, or Haruan.
+                    Belum ada ikan direkodkan. Lontar pancing ke perairan Kampung Pisang untuk mencatat Baung, Lampam atau Haruan pertama anda.
                   </p>
                 ) : (
                   <div className="overflow-x-auto rounded-lg border border-white/10">
                     <table className="w-full text-left text-xs">
                       <thead className="bg-[#141f18] text-[#aeb9b0]">
                         <tr>
-                          <th className="px-4 py-2.5 font-medium">Species</th>
-                          <th className="px-4 py-2.5 font-medium">Angler</th>
-                          <th className="px-4 py-2.5 font-medium">Weight</th>
-                          <th className="px-4 py-2.5 font-medium">Length</th>
-                          <th className="px-4 py-2.5 font-medium">Bait</th>
+                          <th className="px-4 py-2.5 font-medium">Spesies</th>
+                          <th className="px-4 py-2.5 font-medium">Pemancing</th>
+                          <th className="px-4 py-2.5 font-medium">Berat</th>
+                          <th className="px-4 py-2.5 font-medium">Panjang</th>
+                          <th className="px-4 py-2.5 font-medium">Umpan</th>
                           <th className="px-4 py-2.5 font-medium text-right">Status</th>
                         </tr>
                       </thead>
@@ -139,7 +145,7 @@ export const CollectionModal: React.FC<CollectionModalProps> = ({ progress, onCl
                             <td className="px-4 py-2.5 font-mono-num text-[#eef2ee]">{c.lengthCm} cm</td>
                             <td className="px-4 py-2.5 text-[#aeb9b0]">{c.baitUsed}</td>
                             <td className="px-4 py-2.5 text-right text-[#d4a853]">
-                              {c.released ? 'Released' : `+RM ${c.rewardRm}`}
+                              {c.released ? 'Dilepaskan' : `+RM ${c.rewardRm}`}
                             </td>
                           </tr>
                         ))}

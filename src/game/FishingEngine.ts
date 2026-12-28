@@ -2,7 +2,17 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { audioEngine } from './audio';
 import { AnglerModelHandle, AnglerPose, createFishermanModel } from './characters';
-import { CHARACTERS, FISH_LIST, FISH_SPECIES, getBait, getLine, getLocation, getReel, getRod } from './data';
+import {
+  CHARACTERS,
+  FISH_LIST,
+  FISH_SPECIES,
+  getBait,
+  getFishFightProfile,
+  getLine,
+  getLocation,
+  getReel,
+  getRod,
+} from './data';
 import { createFishingEnvironment, EnvironmentHandle } from './environment';
 import { createFishModel, FishModelHandle } from './fishModels';
 import { haptics } from './haptics';
@@ -244,6 +254,11 @@ export class FishingEngine {
   private keys = new Set<string>();
   private aimX = 0;
   private aimZ = -13.5;
+  private aimZone: 'kiri' | 'tengah' | 'kanan' = 'tengah';
+  private aimGapActive = false;
+  private aimGapLabel: string | null = null;
+  private isGapCast = false;
+  private gapCycleIndex = 0;
   private isCharging = false;
   private isReeling = false;
   private crankVelocity = 0; // signed rad/s (+ CW reel in, - CCW ease/slack)
@@ -300,11 +315,29 @@ export class FishingEngine {
   private fishSurging = false;
   private surgeTimer = 0;
   private surgeDir = 1;
+  private thrashActive = false;
+  private thrashIntensity = 0;
+  private thrashTimer = 0;
+  private thrashPhase = 0;
+  private thrashVibeCooldown = 0;
+  private thrashSplashCooldown = 0;
+  private lateralFlipTimer = 0;
+  private jumpActive = false;
+  private jumpTimer = 0;
+  private jumpDuration = 0.72;
+  private jumpHeight = 0.9;
+  private jumpCooldown = 2.6;
+  private jumpVx = 0;
+  private jumpVz = 0;
+  private jumpTwistRate = 8.0;
+  private jumpPeakSplashed = false;
+  private jumpRecoveryTimer = 0;
+  private currentFightCue: string | null = null;
   private hookedFish: SwimmingFish | null = null;
   private activeFish: SwimmingFish[] = [];
   private nextFishId = 1;
   private caughtDisplayMesh: THREE.Group | null = null;
-  private statusText = 'Aim over Sungai Kinta and hold Cast to begin.';
+  private statusText = 'Halakan ke Sungai Kinta dan tahan Lontar untuk mula.';
   private runVibeCooldown = 0;
 
   // Effects pools
@@ -341,7 +374,7 @@ export class FishingEngine {
     this.baitId = baitId;
     this.cameraMode = initialSettings.cameraDefault;
     this.callbacks = callbacks;
-    this.statusText = `Aim over ${getLocation(this.locationId).name} and hold Cast to begin.`;
+    this.statusText = `Halakan ke ${getLocation(this.locationId).name} dan tahan Lontar untuk mula.`;
 
     this.isSoftwareGl = detectSoftwareGl();
     this.renderer = new THREE.WebGLRenderer({
@@ -377,6 +410,7 @@ export class FishingEngine {
     this.env.setQuality(initialSettings.visualQuality);
     this.env.updateAtmosphere(initialSettings.timeOfDay, initialSettings.weather, this.scene);
     this.applyQualityToRenderer(initialSettings.visualQuality);
+    this.applyExposure(initialSettings);
 
     // Fishing line buffer
     this.linePositions = new Float32Array(LINE_POINTS * 3);
@@ -407,8 +441,15 @@ export class FishingEngine {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     this.renderer.domElement.addEventListener('pointermove', this.handlePointerMove);
+    this.renderer.domElement.addEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost);
   }
+
+  private handlePointerDown = (e: PointerEvent): void => {
+    if (this.engineMode !== 'playing') return;
+    if (this.phase !== 'idle' && this.phase !== 'charging') return;
+    this.handlePointerMove(e);
+  };
 
   private handleContextLost = (e: Event): void => {
     e.preventDefault();
@@ -442,6 +483,7 @@ export class FishingEngine {
     if (hit) {
       this.aimX = THREE.MathUtils.clamp(hit.x, -16, 16);
       this.aimZ = THREE.MathUtils.clamp(hit.z, -24, -4.2);
+      this.updateAimMetadata();
     }
   };
 
@@ -478,6 +520,14 @@ export class FishingEngine {
       this.retrieveLineEarly();
     } else if (e.code === 'KeyX') {
       this.cycleDepth();
+    } else if (e.code === 'Digit1' && (this.phase === 'idle' || this.phase === 'charging')) {
+      this.setAimPreset('kiri');
+    } else if (e.code === 'Digit2' && (this.phase === 'idle' || this.phase === 'charging')) {
+      this.setAimPreset('tengah');
+    } else if (e.code === 'Digit3' && (this.phase === 'idle' || this.phase === 'charging')) {
+      this.setAimPreset('kanan');
+    } else if (e.code === 'KeyG' && (this.phase === 'idle' || this.phase === 'charging')) {
+      this.aimAtGap();
     }
   };
 
@@ -643,11 +693,14 @@ export class FishingEngine {
     this.scene.add(this.env.group);
     this.env.setQuality(this.settings.visualQuality);
     this.env.updateAtmosphere(this.settings.timeOfDay, this.settings.weather, this.scene);
+    this.applyExposure(this.settings);
 
     // Reset player & fish positions safely on the new casting deck
     this.anglerX = 0;
     this.aimX = 0;
     this.aimZ = -13.5;
+    this.gapCycleIndex = 0;
+    this.updateAimMetadata();
     this.angler?.root.position.set(this.anglerX, JETTY_DECK_Y, this.anglerZ);
     this.angler?.setFirstPersonVisibility(this.engineMode === 'playing' && this.cameraMode === 'first');
     this.spawnInitialFish();
@@ -686,28 +739,180 @@ export class FishingEngine {
     this.renderer.setSize(w, h);
   }
 
+  private applyExposure(settings: GameSettings): void {
+    const base =
+      settings.timeOfDay === 'noon'
+        ? 0.96
+        : settings.timeOfDay === 'morning'
+          ? 1.04
+          : settings.timeOfDay === 'afternoon'
+            ? 1.08
+            : settings.timeOfDay === 'dusk'
+              ? 1.14
+              : 1.24;
+    const weatherAdj = settings.weather === 'rain' ? 0.95 : settings.weather === 'cloudy' ? 0.98 : 1.0;
+    this.renderer.toneMappingExposure = base * weatherAdj;
+  }
+
   public setSettings(settings: GameSettings): void {
     const qualityChanged = settings.visualQuality !== this.settings.visualQuality;
     this.settings = settings;
     if (qualityChanged) {
       this.applyQualityToRenderer(settings.visualQuality);
+      this.renderer.shadowMap.needsUpdate = true;
     }
     this.env.setQuality(settings.visualQuality);
     this.env.updateAtmosphere(settings.timeOfDay, settings.weather, this.scene);
+    this.applyExposure(settings);
     audioEngine.applySettings(settings);
+  }
+
+  private getObstacleCenterXZ(obs: LineObstacle): { x: number; z: number; r: number } {
+    if (obs.shape === 'sphere') {
+      return { x: obs.cx, z: obs.cz, r: obs.radius };
+    }
+    return {
+      x: (obs.ax + obs.bx) * 0.5,
+      z: (obs.az + obs.bz) * 0.5,
+      r: obs.radius + Math.hypot(obs.bx - obs.ax, obs.bz - obs.az) * 0.35,
+    };
+  }
+
+  private evaluateAimGap(x: number, z: number): { active: boolean; label: string | null } {
+    let nearRock = 0;
+    let nearWood = 0;
+    let overlapping = false;
+    for (let i = 0; i < this.env.obstacles.length; i++) {
+      const obs = this.env.obstacles[i];
+      if (obs.kind === 'post') continue;
+      let cx = 0;
+      let cz = 0;
+      if (obs.shape === 'sphere') {
+        cx = obs.cx;
+        cz = obs.cz;
+      } else {
+        closestPointOnSegment(x, 0, z, obs.ax, obs.ay, obs.az, obs.bx, obs.by, obs.bz, _v3);
+        cx = _v3.x;
+        cz = _v3.z;
+      }
+      const dist = Math.hypot(x - cx, z - cz);
+      if (dist < obs.radius + 0.16) {
+        overlapping = true;
+      } else if (dist <= obs.radius + 3.2) {
+        if (obs.kind === 'rock') nearRock++;
+        else nearWood++;
+      }
+    }
+    if (overlapping) return { active: false, label: null };
+    if (nearRock >= 1 && nearWood >= 1) return { active: true, label: 'Celah Batu & Reba' };
+    if (nearRock >= 2) return { active: true, label: 'Celah Batu' };
+    if (nearWood >= 2) return { active: true, label: 'Celah Reba' };
+    if (nearRock >= 1) return { active: true, label: 'Tepi Batu' };
+    if (nearWood >= 1) return { active: true, label: 'Tepi Reba' };
+    return { active: false, label: null };
+  }
+
+  private updateAimMetadata(): void {
+    this.aimZone = this.aimX < -3.2 ? 'kiri' : this.aimX > 3.2 ? 'kanan' : 'tengah';
+    const gap = this.evaluateAimGap(this.aimX, this.aimZ);
+    this.aimGapActive = gap.active;
+    this.aimGapLabel = gap.label;
+  }
+
+  public setAimPreset(zone: 'kiri' | 'tengah' | 'kanan'): void {
+    if (this.phase !== 'idle' && this.phase !== 'charging') return;
+    if (zone === 'kiri') {
+      this.aimX = -9.2;
+      this.aimZ = -13.2;
+    } else if (zone === 'kanan') {
+      this.aimX = 9.2;
+      this.aimZ = -13.2;
+    } else {
+      this.aimX = 0;
+      this.aimZ = -13.8;
+    }
+    const safe = { x: this.aimX, z: this.aimZ };
+    avoidObstaclesXZ(safe, 0.52, this.env.obstacles, _v3);
+    this.aimX = THREE.MathUtils.clamp(safe.x, -15.2, 15.2);
+    this.aimZ = THREE.MathUtils.clamp(safe.z, -22.5, -4.6);
+    this.updateAimMetadata();
+    const label = zone === 'kiri' ? 'Kiri' : zone === 'kanan' ? 'Kanan' : 'Tengah';
+    this.statusText = this.aimGapActive && this.aimGapLabel
+      ? `Sasaran ${label} · ${this.aimGapLabel} (+25% peluang ragut).`
+      : `Sasaran lontaran: ${label}. Tahan Lontar untuk melempar.`;
+    this.emitHud();
+  }
+
+  public aimAtGap(): void {
+    if (this.phase !== 'idle' && this.phase !== 'charging') return;
+    const playable = this.env.obstacles.filter((o) => {
+      if (o.kind === 'post') return false;
+      const c = this.getObstacleCenterXZ(o);
+      return c.z <= -4.4 && c.z >= -23.0 && Math.abs(c.x) <= 15.5;
+    });
+
+    const candidates: { x: number; z: number; label: string; score: number }[] = [];
+    for (let i = 0; i < playable.length; i++) {
+      const a = this.getObstacleCenterXZ(playable[i]);
+      for (let j = i + 1; j < playable.length; j++) {
+        const b = this.getObstacleCenterXZ(playable[j]);
+        const dist = Math.hypot(a.x - b.x, a.z - b.z);
+        if (dist < 2.2 || dist > 11.5) continue;
+        const mx = THREE.MathUtils.clamp((a.x + b.x) * 0.5, -14.8, 14.8);
+        const mz = THREE.MathUtils.clamp((a.z + b.z) * 0.5, -22.2, -5.0);
+        const ev = this.evaluateAimGap(mx, mz);
+        if (!ev.active || !ev.label) continue;
+        const dedup = candidates.some((c) => Math.hypot(c.x - mx, c.z - mz) < 2.1);
+        if (dedup) continue;
+        candidates.push({
+          x: mx,
+          z: mz,
+          label: ev.label,
+          score: (dist >= 2.8 && dist <= 7.0 ? 2 : 1) + (ev.label === 'Celah Batu & Reba' ? 1.5 : 0),
+        });
+      }
+    }
+
+    if (candidates.length === 0) {
+      // Fallback: place cleanly beside the nearest boulder or submerged log
+      if (playable.length > 0) {
+        const ref = this.getObstacleCenterXZ(playable[this.gapCycleIndex % playable.length]);
+        this.gapCycleIndex++;
+        const offsetX = ref.x > 0 ? -ref.r - 1.3 : ref.r + 1.3;
+        this.aimX = THREE.MathUtils.clamp(ref.x + offsetX, -14.5, 14.5);
+        this.aimZ = THREE.MathUtils.clamp(ref.z, -21.5, -5.2);
+      } else {
+        this.aimX = 0;
+        this.aimZ = -13.5;
+      }
+    } else {
+      candidates.sort((a, b) => b.score - a.score);
+      const pick = candidates[this.gapCycleIndex % candidates.length];
+      this.gapCycleIndex++;
+      this.aimX = pick.x;
+      this.aimZ = pick.z;
+    }
+
+    this.updateAimMetadata();
+    this.statusText = this.aimGapLabel
+      ? `Sasaran tepat: ${this.aimGapLabel}! (+25% peluang ragut).`
+      : 'Sasaran celah batu/kayu dipilih. Tahan Lontar!';
+    this.emitHud();
   }
 
   public cycleDepth(): void {
     const presets = [0.6, 1.2, 1.8, 2.5, 3.2];
     const idx = presets.findIndex((v) => Math.abs(v - this.targetDepthM) < 0.08);
     this.targetDepthM = presets[(idx + 1) % presets.length];
-    this.statusText = `Rig depth set to ${this.targetDepthM.toFixed(1)} m.`;
+    this.statusText = `Kedalaman umpan ditetapkan pada ${this.targetDepthM.toFixed(1)} m.`;
     this.emitHud();
   }
 
   public setCameraMode(mode: CameraMode): void {
     this.cameraMode = mode;
-    this.angler?.setFirstPersonVisibility(this.engineMode === 'playing' && mode === 'first');
+    this.angler?.setFirstPersonVisibility(
+      this.engineMode === 'playing' && mode === 'first' && this.phase !== 'caught'
+    );
   }
 
   public setWalkInput(dir: number): void {
@@ -731,7 +936,9 @@ export class FishingEngine {
     this.isCharging = true;
     this.castPower = 0.12;
     this.castDir = 1;
-    this.statusText = `Release to cast into ${getLocation(this.locationId).name}.`;
+    this.statusText = this.aimGapActive && this.aimGapLabel
+      ? `Lepaskan untuk lontar tepat ke ${this.aimGapLabel}!`
+      : `Lepaskan untuk melontar ke ${getLocation(this.locationId).name}.`;
     this.emitHud();
   }
 
@@ -754,6 +961,7 @@ export class FishingEngine {
     const tz = THREE.MathUtils.clamp(this.anglerZ + Math.cos(angle) * dist, -23.5, -4.2);
     const safeCast = { x: tx, z: tz };
     avoidObstaclesXZ(safeCast, 0.45, this.env.obstacles, _v3);
+    this.isGapCast = this.evaluateAimGap(safeCast.x, safeCast.z).active;
 
     this.angler?.getRodTipWorldPosition(this.castStart);
     this.castTarget.set(safeCast.x, 0.02, safeCast.z);
@@ -761,7 +969,7 @@ export class FishingEngine {
     this.env.bobberGroup.visible = true;
     this.env.bobberGroup.position.copy(this.castStart);
     this.fishingLine.visible = true;
-    this.statusText = 'Casting...';
+    this.statusText = this.isGapCast ? 'Melontar tepat ke celah batu/reba...' : 'Sedang melontar...';
 
     audioEngine.playCastWhoosh(this.castPower);
     haptics.cast(this.settings.hapticsEnabled);
@@ -779,12 +987,25 @@ export class FishingEngine {
     this.fishSurging = true;
     this.surgeTimer = 1.6;
     this.surgeDir = Math.random() < 0.5 ? -1 : 1;
+    this.thrashActive = true;
+    this.thrashIntensity = 0.65;
+    this.thrashTimer = 1.1;
+    this.thrashPhase = 0;
+    this.thrashVibeCooldown = 0.35;
+    this.thrashSplashCooldown = 0.25;
+    this.lateralFlipTimer = 0.9;
+    this.jumpActive = false;
+    this.jumpTimer = 0;
+    this.jumpCooldown = 1.4 + Math.random() * 1.4;
+    this.jumpPeakSplashed = false;
+    this.jumpRecoveryTimer = 0;
+    this.currentFightCue = 'Meronta Kuat!';
     this.screenShake = 0.34;
     this.fightStage = 'hookset';
-    this.fightWarning = 'none';
-    this.warningIntensity = 0;
+    this.fightWarning = 'thrash';
+    this.warningIntensity = 0.65;
     this.warningCueCooldown = 0.5;
-    this.statusText = `Hooked ${this.hookedFish.species.localName}! Feel the pull — manage drag & crank!`;
+    this.statusText = `Kena ${this.hookedFish.species.localName}! Kawal brek & pusing mesin!`;
 
     audioEngine.playHookSet();
     haptics.hookset(this.settings.hapticsEnabled);
@@ -856,6 +1077,12 @@ export class FishingEngine {
     this.snagActive = false;
     this.snagObstacleLabel = null;
     this.snagSeverity = 0;
+    this.thrashActive = false;
+    this.thrashIntensity = 0;
+    this.jumpActive = false;
+    this.jumpTimer = 0;
+    this.jumpRecoveryTimer = 0;
+    this.currentFightCue = null;
     this.crankKeyActive = false;
     this.easeKeyActive = false;
     this.crankTickAccum = 0;
@@ -869,11 +1096,15 @@ export class FishingEngine {
       this.caughtDisplayMesh = null;
     }
     if (this.hookedFish) {
+      this.hookedFish.model.group.rotation.set(0, 0, 0);
       this.hookedFish.state = 'patrol';
       this.hookedFish = null;
     }
-    this.statusText = `Aim over ${getLocation(this.locationId).name} and hold Cast to fish.`;
+    this.isGapCast = false;
+    this.updateAimMetadata();
+    this.statusText = `Halakan ke ${getLocation(this.locationId).name} — kiri, tengah, kanan atau celah batu/kayu.`;
     this.env.targetRing.visible = this.engineMode === 'playing';
+    this.angler?.setFirstPersonVisibility(this.engineMode === 'playing' && this.cameraMode === 'first');
     this.emitHud();
   }
 
@@ -931,6 +1162,12 @@ export class FishingEngine {
     this.snagActive = false;
     this.snagObstacleLabel = null;
     this.snagSeverity = 0;
+    this.thrashActive = false;
+    this.thrashIntensity = 0;
+    this.jumpActive = false;
+    this.jumpTimer = 0;
+    this.jumpRecoveryTimer = 0;
+    this.currentFightCue = null;
     this.crankKeyActive = false;
     this.easeKeyActive = false;
     this.tension = 0;
@@ -941,11 +1178,12 @@ export class FishingEngine {
     audioEngine.playCatchFanfare();
     haptics.catch(this.settings.hapticsEnabled);
 
-    // Show celebratory 3D fish held up in front of angler!
+    // Show celebratory 3D fish held up cleanly above the bottom sheet (keep angler visible even in 1P)!
+    this.angler?.setFirstPersonVisibility(false);
     if (this.caughtDisplayMesh) this.scene.remove(this.caughtDisplayMesh);
-    const trophy = createFishModel(fish.species.id, 0.95, this.maxAnisotropy);
-    trophy.group.position.set(this.anglerX, JETTY_DECK_Y + 1.25, this.anglerZ - 0.52);
-    trophy.group.rotation.set(0.15, Math.PI * 0.46, 0.12);
+    const trophy = createFishModel(fish.species.id, 0.86, this.maxAnisotropy);
+    trophy.group.position.set(this.anglerX, JETTY_DECK_Y + 1.32, this.anglerZ - 0.56);
+    trophy.group.rotation.set(0.12, Math.PI * 0.48, 0.08);
     this.caughtDisplayMesh = trophy.group;
     this.scene.add(this.caughtDisplayMesh);
 
@@ -969,7 +1207,7 @@ export class FishingEngine {
     this.hookedFish = null;
     this.spawnFish(fish.species);
 
-    this.statusText = `Landed ${fish.species.localName} — ${fish.weightKg.toFixed(2)} kg`;
+    this.statusText = `Berjaya dinaikkan: ${fish.species.localName} — ${fish.weightKg.toFixed(2)} kg`;
     this.callbacks.onCatch(payload);
     this.emitHud();
   }
@@ -979,10 +1217,10 @@ export class FishingEngine {
     if (reason === 'snapped') {
       audioEngine.playLineSnap();
       haptics.snap(this.settings.hapticsEnabled);
-      this.statusText = 'Line snapped! Reduce drag next time when fish surge.';
+      this.statusText = 'Tali putus! Longgarkan brek apabila ikan merentap kuat.';
     } else {
       audioEngine.playSplash(0.5);
-      this.statusText = 'Fish threw the hook! Keep steady line tension.';
+      this.statusText = 'Ikan terlepas! Kekalkan tegangan tali yang stabil.';
     }
     this.phase = reason;
     this.isReeling = false;
@@ -998,6 +1236,12 @@ export class FishingEngine {
     this.snagActive = false;
     this.snagObstacleLabel = null;
     this.snagSeverity = 0;
+    this.thrashActive = false;
+    this.thrashIntensity = 0;
+    this.jumpActive = false;
+    this.jumpTimer = 0;
+    this.jumpRecoveryTimer = 0;
+    this.currentFightCue = null;
     this.crankKeyActive = false;
     this.easeKeyActive = false;
     this.tension = 0;
@@ -1005,6 +1249,7 @@ export class FishingEngine {
     this.env.bobberGroup.visible = false;
     this.fishingLine.visible = false;
     if (this.hookedFish) {
+      this.hookedFish.model.group.rotation.set(0, 0, 0);
       this.hookedFish.state = 'patrol';
       this.hookedFish = null;
     }
@@ -1041,6 +1286,12 @@ export class FishingEngine {
       anglerX: this.anglerX,
       targetX: this.aimX,
       targetZ: this.aimZ,
+      aimZone: this.aimZone,
+      aimGapActive: this.aimGapActive,
+      aimGapLabel: this.aimGapLabel,
+      fishJumping: this.jumpActive,
+      fishThrashing: this.thrashActive && this.thrashIntensity > 0.35,
+      fightCue: this.currentFightCue,
       activeFishCount: this.activeFish.length,
     });
   }
@@ -1166,12 +1417,15 @@ export class FishingEngine {
     }
     this.env.waterBounceLight.position.x = this.anglerX + 0.15;
 
-    // Target ring pulse
+    // Target ring pulse & precision rock/log gap emerald highlight
     this.env.targetRing.visible = this.engineMode === 'playing' && (this.phase === 'idle' || this.phase === 'charging');
     if (this.env.targetRing.visible) {
       this.env.targetRing.position.set(this.aimX, 0.05, this.aimZ);
       const s = 0.92 + Math.sin(this.elapsedTime * 3.2) * 0.08 + (this.phase === 'charging' ? this.castPower * 0.35 : 0);
-      this.env.targetRing.scale.setScalar(s);
+      this.env.targetRing.scale.setScalar(this.aimGapActive ? s * 0.92 : s);
+      const ringMat = this.env.targetRing.material as THREE.MeshBasicMaterial;
+      ringMat.color.setHex(this.aimGapActive ? 0x3ef0a5 : 0xe6bf68);
+      ringMat.opacity = this.aimGapActive ? 0.92 : 0.72;
     }
 
     // Swimming Fish AI (steers clear of river boulders & fallen logs)
@@ -1286,10 +1540,13 @@ export class FishingEngine {
         this.phase = 'floating';
         this.bobberPos.y = this.bobberBaseY;
         const bait = getBait(this.baitId);
-        // Quick engaging wait time scaled by bait affinity
-        this.waitTimer = 2.6 + Math.random() * 3.8 * (1.2 - Math.min(0.4, bait.sinkRate * 0.25));
+        // Quick engaging wait time scaled by bait affinity & skilled gap-cast bonus (+25% faster bite!)
+        const gapFactor = this.isGapCast ? 0.75 : 1.0;
+        this.waitTimer = (2.6 + Math.random() * 3.8 * (1.2 - Math.min(0.4, bait.sinkRate * 0.25))) * gapFactor;
         this.nibbleCount = 0;
-        this.statusText = 'Waiting for a bite... Slowly reel or hold steady.';
+        this.statusText = this.isGapCast
+          ? 'Umpan tepat di celah struktur! Menunggu ragutan...'
+          : 'Menunggu ragutan ikan... Pusing perlahan atau kekalkan.';
         audioEngine.playSplash(0.65);
         this.spawnRipple(this.bobberPos.x, this.bobberPos.z, 3.6, 1.5);
         this.spawnSplashDrops(this.bobberPos.x, this.bobberPos.z, 9, 0.8);
@@ -1332,7 +1589,7 @@ export class FishingEngine {
           this.phase = 'nibble';
           this.waitTimer = 0.9 + Math.random() * 0.8;
           this.nibbleCount = 1;
-          this.statusText = 'Nibble! Get ready to hook...';
+          this.statusText = 'Ragutan! Bersedia untuk sentap...';
           audioEngine.playNibble();
           haptics.nibble(this.settings.hapticsEnabled);
           this.spawnRipple(this.bobberPos.x, this.bobberPos.z, 2.2, 1.0);
@@ -1361,7 +1618,7 @@ export class FishingEngine {
           this.phase = 'bite';
           this.biteDuration = this.hookedFish?.species.id === 'haruan' ? 2.4 : 3.0;
           this.biteTimer = this.biteDuration;
-          this.statusText = 'STRIKE! Tap HOOK now!';
+          this.statusText = 'SENTAP! Tekan butang SENTAP sekarang!';
           audioEngine.playBiteAlert();
           haptics.strike(this.settings.hapticsEnabled);
           this.spawnRipple(this.bobberPos.x, this.bobberPos.z, 4.4, 1.5);
@@ -1382,177 +1639,329 @@ export class FishingEngine {
     } else if (this.phase === 'fighting' && this.hookedFish) {
       pose = 'fight';
       const fish = this.hookedFish;
+      const profile = getFishFightProfile(fish.species.id);
       const rod = getRod(this.rodId);
       const reel = getReel(this.reelId);
       const line = getLine(this.lineId);
       const charSpec = CHARACTERS[this.characterId];
       const curDistPre = this.getLineDistance();
 
-      // Species-specific tactile fight feel: Baung (heavy grind), Lampam (nimble dart), Haruan (explosive surge)
+      const weightRatio = THREE.MathUtils.clamp(
+        (fish.weightKg - fish.species.minWeightKg) /
+          Math.max(0.1, fish.species.maxWeightKg - fish.species.minWeightKg),
+        0,
+        1
+      );
+
+      // Species-specific tactile fight feel from universal profile registry
       const speciesResistanceBias =
-        fish.species.id === 'baung' ? 0.16 : fish.species.id === 'haruan' ? 0.12 : -0.05;
-      const speciesSurgeTorque =
-        fish.species.id === 'haruan' ? 1.28 : fish.species.id === 'baung' ? 1.08 : 0.78;
-      const speciesVibMult =
-        fish.species.id === 'haruan' ? 1.35 : fish.species.id === 'baung' ? 0.92 : 1.12;
+        (profile.bottomGrind - 0.35) * 0.28 + (profile.thrashStrength - 1.0) * 0.08;
+      const speciesSurgeTorque = 0.78 + profile.thrashStrength * 0.4;
+      const speciesVibMult = THREE.MathUtils.clamp(0.88 + profile.thrashStrength * 0.38, 0.9, 1.55);
+
+      const isTired = this.fishStamina < 0.36;
+      const isNearBank = curDistPre <= 5.2 || isTired;
+      const closeEnergyBoost = curDistPre < 6.0 && this.fishStamina > 0.2 ? 0.16 : 0;
+
+      // Erratic lateral dart reversals during active fights (every species stays lively!)
+      this.lateralFlipTimer -= dt;
+      if (!this.jumpActive && this.lateralFlipTimer <= 0) {
+        const flipScale = this.fishSurging ? 0.72 : 1.15;
+        this.lateralFlipTimer =
+          profile.dartRate * flipScale * (0.65 + Math.random() * 0.85) * (isTired ? 1.4 : 1.0);
+        this.surgeDir = -this.surgeDir;
+      }
+
+      // Universal headshake / thrashing burst AI (every species thrashes, not just passive reeling!)
+      this.thrashTimer -= dt;
+      if (this.thrashTimer <= 0) {
+        this.thrashActive = !this.thrashActive || (this.fishSurging && Math.random() < 0.65);
+        this.thrashTimer = this.thrashActive
+          ? 0.55 + Math.random() * 0.95 * (0.5 + this.fishStamina * 0.5)
+          : 0.45 + Math.random() * 0.9 * (isTired ? 1.25 : 0.85);
+      }
+      const targetThrash = this.thrashActive
+        ? THREE.MathUtils.clamp(
+            profile.thrashStrength *
+              (0.4 + this.fishStamina * 0.45 + weightRatio * 0.25 + closeEnergyBoost) *
+              (this.fishSurging ? 1.18 : 0.78),
+            0.22,
+            1.0
+          )
+        : 0.12 + this.fishStamina * 0.12;
+      this.thrashIntensity = THREE.MathUtils.lerp(this.thrashIntensity, targetThrash, Math.min(1, dt * 6.0));
+      this.thrashPhase += dt * (profile.thrashFreq * (0.85 + this.thrashIntensity * 0.65));
+      const thrashOsc = Math.sin(this.thrashPhase);
+
+      // Surface breach / mid-fight parabolic jump AI
+      this.jumpCooldown = Math.max(0, this.jumpCooldown - dt);
+      this.jumpRecoveryTimer = Math.max(0, this.jumpRecoveryTimer - dt);
+
+      const triggerBreach = () => {
+        if (this.jumpActive || this.jumpCooldown > 0 || curDistPre < 3.4 || this.fishStamina < 0.22) {
+          return false;
+        }
+        this.jumpActive = true;
+        this.jumpDuration = profile.jumpDuration * (0.88 + Math.random() * 0.26);
+        this.jumpTimer = this.jumpDuration;
+        this.jumpHeight = profile.jumpHeight * (0.82 + weightRatio * 0.34);
+        this.jumpTwistRate = profile.jumpTwistRate * (0.85 + Math.random() * 0.32);
+        this.jumpPeakSplashed = false;
+        this.jumpCooldown = (isTired ? 6.0 : 3.2) + Math.random() * 2.8;
+        // Carry fish along a lively lateral/diagonal arc above the water
+        const ldx = this.bobberPos.x - this.anglerX;
+        const ldz = this.bobberPos.z - this.anglerZ;
+        const ld = Math.hypot(ldx, ldz) || 1;
+        const lnx = ldx / ld;
+        const lnz = ldz / ld;
+        const arcSide = this.surgeDir * (1.2 + Math.random() * 1.1);
+        const arcOut = 0.55 + Math.random() * 0.65;
+        this.jumpVx = -lnz * arcSide + lnx * arcOut;
+        this.jumpVz = lnx * arcSide + lnz * arcOut;
+        // Immediate breach spray, ripple, splash audio, screen punch & haptic kick
+        this.spawnRipple(this.bobberPos.x, this.bobberPos.z, 5.2, 1.45);
+        this.spawnSplashDrops(this.bobberPos.x, this.bobberPos.z, 20, 1.38);
+        audioEngine.playSplash(1.0);
+        haptics.fishJump(this.settings.hapticsEnabled);
+        this.screenShake = Math.max(this.screenShake, 0.28 + this.jumpHeight * 0.12);
+        // Drain extra energy so jumping feels dramatic AND helps skilled players tire trophy fish
+        this.fishStamina = Math.max(0.05, this.fishStamina - 0.065);
+        return true;
+      };
 
       // Alternate surging runs and resting phases
       this.surgeTimer -= dt;
       if (this.surgeTimer <= 0) {
         this.fishSurging = !this.fishSurging;
         this.surgeTimer = this.fishSurging
-          ? 1.2 + Math.random() * 1.9 * fish.species.stamina
-          : 0.9 + Math.random() * 1.3;
+          ? 1.15 + Math.random() * 1.85 * fish.species.stamina
+          : 0.75 + Math.random() * 1.15;
         this.surgeDir = Math.random() < 0.5 ? -1 : 1;
         if (this.fishSurging) {
-          this.screenShake = Math.max(this.screenShake, fish.species.id === 'haruan' ? 0.24 : 0.15);
+          this.thrashActive = true;
+          this.thrashTimer = Math.max(this.thrashTimer, 0.9);
+          this.screenShake = Math.max(this.screenShake, fish.species.id === 'haruan' ? 0.26 : 0.17);
           this.spawnRipple(fish.model.group.position.x, fish.model.group.position.z, 4.2, 1.3);
           this.spawnSplashDrops(fish.model.group.position.x, fish.model.group.position.z, 12, 1.0);
           audioEngine.playSplash(fish.species.id === 'haruan' ? 0.92 : 0.72);
+          if (Math.random() < profile.jumpChance) {
+            triggerBreach();
+          }
+        }
+      } else if (
+        !this.jumpActive &&
+        this.jumpCooldown <= 0 &&
+        this.thrashActive &&
+        this.thrashIntensity > 0.62 &&
+        Math.random() < profile.jumpChance * 0.26 * dt
+      ) {
+        triggerBreach();
+      }
+
+      this.fightStage = this.fishSurging && !isTired ? 'surge' : isNearBank ? 'near_bank' : 'steady';
+
+      // Periodic surface spray & haptic chatter while thrashing hard
+      this.thrashVibeCooldown = Math.max(0, this.thrashVibeCooldown - dt);
+      this.thrashSplashCooldown = Math.max(0, this.thrashSplashCooldown - dt);
+      if (!this.jumpActive && this.thrashActive && this.thrashIntensity > 0.5) {
+        if (this.thrashSplashCooldown <= 0) {
+          this.thrashSplashCooldown = 0.48 + Math.random() * 0.35;
+          this.spawnRipple(this.bobberPos.x, this.bobberPos.z, 2.8 + this.thrashIntensity * 1.4, 1.0);
+          this.spawnSplashDrops(this.bobberPos.x, this.bobberPos.z, Math.round(5 + this.thrashIntensity * 7), 0.75 + this.thrashIntensity * 0.3);
+        }
+        if (this.thrashVibeCooldown <= 0 && !this.fishSurging) {
+          this.thrashVibeCooldown = 0.72;
+          haptics.fishThrash(this.settings.hapticsEnabled);
+          this.screenShake = Math.max(this.screenShake, 0.08 + this.thrashIntensity * 0.1);
         }
       }
 
-      const isTired = this.fishStamina < 0.36;
-      const isNearBank = curDistPre <= 5.2 || isTired;
-      this.fightStage = this.fishSurging && !isTired ? 'surge' : isNearBank ? 'near_bank' : 'steady';
-
-      // Compute rotational resistance from Drag %, fish weight/species, tension %, and surge state
-      const weightRatio = THREE.MathUtils.clamp(
-        (fish.weightKg - fish.species.minWeightKg) / Math.max(0.1, fish.species.maxWeightKg - fish.species.minWeightKg),
-        0,
-        1
-      );
+      // Compute rotational resistance from Drag %, weight, species, tension, surge & active thrash kicks
+      const thrashTorqueKick = this.thrashActive ? Math.max(0, thrashOsc) * this.thrashIntensity * 0.24 : 0;
       const rawResistance =
         0.1 +
         speciesResistanceBias +
-        weightRatio * 0.2 +
+        weightRatio * 0.22 +
         this.dragLevel * 0.18 +
         this.tension * 0.2 +
         (this.fishSurging && !isTired ? 0.16 * (0.5 + this.fishStamina * 0.5) : 0) +
+        thrashTorqueKick +
         (this.snagActive ? 0.14 * this.snagSeverity : 0);
-      this.crankResistance = THREE.MathUtils.clamp(rawResistance, 0.08, 0.85);
+      this.crankResistance = THREE.MathUtils.clamp(rawResistance, 0.08, 0.9);
 
-      // Compute fish pull vs tackle strength (drops cleanly as stamina depletes)
+      // Compute fish pull vs tackle strength (drops cleanly as stamina depletes so skilled players can land trophies)
       const gearStrength =
         rod.maxTensionKg * line.strengthMultiplier * (1 + charSpec.dragBonus);
       const weightFactor = 0.65 + (fish.weightKg / fish.species.maxWeightKg) * 0.85;
-      const staminaPullScale = 0.22 + this.fishStamina * 0.78;
+      const staminaPullScale = 0.18 + this.fishStamina * 0.82;
       const rawPull =
         fish.species.pullStrength *
         weightFactor *
-        (this.fishSurging ? (isTired ? 0.85 : 1.45) : 0.34) *
+        (this.fishSurging ? (isTired ? 0.82 : 1.48) : 0.36 + this.thrashIntensity * 0.24) *
         staminaPullScale;
 
       const effectiveDrag = this.dragLevel * (reel.maxDragKg / 8.5);
       const rawCwNorm = THREE.MathUtils.clamp(Math.max(0, this.rawCrankInput) / 11.5, 0, 1.85);
       const easeCrank = Math.max(0, -Math.min(0, this.rawCrankInput / 11.5));
 
-      // Back-torque / slip ONLY during strong energetic surges (never stalls tired/near-bank fish!)
-      const isStrongSurge = this.fishSurging && this.fishStamina > 0.3 && curDistPre > 4.2;
+      // Back-torque / slip during strong surges OR sharp thrashing headshakes (never stalls tired near-bank fish!)
+      const isStrongSurge = this.fishSurging && this.fishStamina > 0.28 && curDistPre > 4.0;
+      const isThrashKick = this.thrashActive && this.thrashIntensity > 0.55 && thrashOsc > 0.52 && curDistPre > 3.6 && this.fishStamina > 0.25;
       const surgeSlipForce = isStrongSurge
         ? Math.max(
             0,
             (rawPull * speciesSurgeTorque * (1.25 - this.dragLevel * 0.72) - effectiveDrag * 0.45) * 3.2
           )
         : 0;
-      const targetBackTorque = isStrongSurge
-        ? -THREE.MathUtils.clamp(1.3 + surgeSlipForce, 0, 8.0)
-        : 0;
-      this.backTorqueRadS = THREE.MathUtils.lerp(this.backTorqueRadS, targetBackTorque, Math.min(1, dt * 6.5));
+      const thrashSlipBurst = isThrashKick ? (1.1 + this.thrashIntensity * 2.2) * (0.45 + this.fishStamina * 0.55) : 0;
+      const targetBackTorque =
+        isStrongSurge || isThrashKick
+          ? -THREE.MathUtils.clamp((isStrongSurge ? 1.3 + surgeSlipForce : 0) + thrashSlipBurst, 0, 8.8)
+          : 0;
+      this.backTorqueRadS = THREE.MathUtils.lerp(this.backTorqueRadS, targetBackTorque, Math.min(1, dt * 7.2));
 
-      // Apply light, tactile resistance damping so CW cranking ALWAYS feels directly responsive
+      // Apply tactile resistance damping while keeping CW cranking directly responsive
       let effectiveVel = this.rawCrankInput;
       if (effectiveVel > 0) {
         effectiveVel *= 1 - this.crankResistance * 0.34;
       }
-      if (isStrongSurge && this.backTorqueRadS < -0.25) {
-        // When player eases/stops during a strong surge, crank slips backwards cleanly;
-        // when player cranks CW, resistance fights them without zeroing out pull-in progress!
-        const backPullFactor = rawCwNorm > 0.2 ? 0.32 : 0.85;
+      if ((isStrongSurge || isThrashKick) && this.backTorqueRadS < -0.25) {
+        const backPullFactor = rawCwNorm > 0.2 ? 0.34 : 0.85;
         effectiveVel += this.backTorqueRadS * backPullFactor;
       }
       this.crankVelocity = THREE.MathUtils.clamp(effectiveVel, -12, 22);
       this.isReeling = rawCwNorm > 0.03;
 
       // Active drag slip intensity drives drag zing audio, crank jitter, and haptics
-      const slipping = isStrongSurge && (this.crankVelocity < 0.25 || this.tension > 0.56);
+      const slipping = (isStrongSurge || isThrashKick) && (this.crankVelocity < 0.25 || this.tension > 0.54);
       this.dragSlipIntensity = slipping
         ? THREE.MathUtils.clamp(
-            Math.abs(this.backTorqueRadS) / 7.2 + (this.tension > 0.65 ? (this.tension - 0.65) * 1.05 : 0),
-            0.15,
+            Math.abs(this.backTorqueRadS) / 7.2 + (this.tension > 0.64 ? (this.tension - 0.64) * 1.05 : 0),
+            0.16,
             1.0
           )
         : 0;
 
       const posCrank = Math.max(0, THREE.MathUtils.clamp(this.crankVelocity / 11.5, 0, 1.85));
 
-      // Slight tension spike during surge cranking or snag rubbing; easing drops tension cleanly
+      // Tension dynamics: thrashing spikes, mid-jump slack/snap risk, and clean easing counterplay
       const snagTensionSpike = this.snagActive ? 0.09 + this.snagSeverity * 0.1 : 0;
-      const crankTensionBoost = isStrongSurge
-        ? rawCwNorm * 0.38
-        : rawCwNorm * 0.14;
+      const thrashTensionSpike = this.thrashActive ? (0.04 + thrashOsc * 0.09) * this.thrashIntensity : 0;
+      const jumpTensionDelta = this.jumpActive
+        ? rawCwNorm > 0.55
+          ? 0.26 + rawCwNorm * 0.18 // Cranking blindly mid-jump risks a sudden snap spike!
+          : -0.18 // Easing/angling mid-jump creates brief slack window
+        : this.jumpRecoveryTimer > 0
+          ? 0.08 // Hook settles with a satisfying punch on water re-entry
+          : 0;
+      const crankTensionBoost = isStrongSurge ? rawCwNorm * 0.38 : rawCwNorm * 0.14;
       const easeDrop = easeCrank * 0.34 + (this.easeKeyActive ? 0.15 : 0);
 
       const targetTension = THREE.MathUtils.clamp(
         (rawPull / Math.max(4.0, gearStrength)) * 2.8 * (0.52 + effectiveDrag * 0.78) +
           crankTensionBoost +
+          thrashTensionSpike +
+          jumpTensionDelta +
           snagTensionSpike -
           easeDrop -
-          (rawCwNorm < 0.05 && !isStrongSurge ? 0.14 : 0),
+          (rawCwNorm < 0.05 && !isStrongSurge && !this.jumpActive ? 0.12 : 0),
         0.04,
-        1.14
+        1.16
       );
 
       // Smooth responsive tension tracking
-      const tensionRate = isStrongSurge && rawCwNorm > 0.2 ? 5.2 : easeCrank > 0.05 ? 4.8 : 3.8;
+      const tensionRate = this.jumpActive || (isStrongSurge && rawCwNorm > 0.2) ? 6.0 : easeCrank > 0.05 ? 4.8 : 4.2;
       this.tension = THREE.MathUtils.lerp(this.tension, targetTension, dt * tensionRate);
       this.tension = THREE.MathUtils.clamp(this.tension, 0, 1);
 
-      // Drain fish stamina during active fight
-      const fatigueRate = this.fishSurging ? 0.1 : 0.062;
+      // Drain fish stamina during active fight (hard thrashing & jumps tire fish faster!)
+      const fatigueRate = (this.fishSurging ? 0.1 : 0.062) + (this.thrashActive ? 0.025 * this.thrashIntensity : 0);
       this.fishStamina = Math.max(0.05, this.fishStamina - dt * fatigueRate * (0.45 + this.tension));
 
-      // Line distance update — clockwise cranking immediately pulls the fish closer whenever below snap threshold!
+      // Line distance update — clockwise cranking pulls fish smoothly closer when below snap threshold
       const dx = this.bobberPos.x - this.anglerX;
       const dz = this.bobberPos.z - this.anglerZ;
       const dist = Math.hypot(dx, dz) || 1;
       const nx = dx / dist;
       const nz = dz / dist;
 
-      // Gentle lateral zig-zag swimming (calmer when tired near bank)
-      const lateralMove =
-        this.surgeDir * (this.fishSurging && !isTired ? 2.1 : 0.55) * fish.species.swimSpeed * (0.45 + this.fishStamina * 0.55) * dt;
-      let nextX = this.bobberPos.x + -nz * lateralMove;
-      let nextZ = this.bobberPos.z + nx * lateralMove;
+      let nextX = this.bobberPos.x;
+      let nextZ = this.bobberPos.z;
+      let fishJumpY = 0;
 
-      // Fish counter-pull: noticeable during strong surges, minimal when Tired — Near Bank so cranking never stalls!
-      if (isStrongSurge) {
-        const pullOut =
-          (0.65 + this.dragSlipIntensity * 0.72) *
-          dt *
-          (1.15 - this.dragLevel * 0.55) *
-          staminaPullScale;
-        nextX += nx * pullOut;
-        nextZ += nz * pullOut;
-      } else if (this.fishSurging && isTired) {
-        const weakPull = 0.28 * dt * staminaPullScale;
-        nextX += nx * weakPull;
-        nextZ += nz * weakPull;
-      }
+      if (this.jumpActive) {
+        // Parabolic airborne leap trajectory above the water surface!
+        this.jumpTimer -= dt;
+        const progress = THREE.MathUtils.clamp(1 - this.jumpTimer / this.jumpDuration, 0, 1);
+        fishJumpY = 4 * this.jumpHeight * progress * (1 - progress);
+        nextX += this.jumpVx * dt;
+        nextZ += this.jumpVz * dt;
 
-      // Immediate responsive pull-in whenever player turns crank CW and tension is below snap threshold
-      if (rawCwNorm > 0.025 && this.tension < 0.94) {
-        const surgeFactor = isStrongSurge ? 0.56 : isTired || isNearBank ? 1.38 : 1.05;
-        const snagDrag = this.snagActive ? Math.max(0.32, 0.72 - this.snagSeverity * 0.32) : 1.0;
-        const driveSpeed = Math.max(rawCwNorm * 0.85, posCrank);
-        const pullIn = reel.retrieveSpeed * 0.78 * driveSpeed * surgeFactor * snagDrag * dt;
-        nextX -= nx * pullIn;
-        nextZ -= nz * pullIn;
-      } else if (this.crankVelocity < -0.35 && isStrongSurge) {
-        // Only pay out controlled slack during strong surge or active CCW ease (never unfairly reset progress!)
-        const giveLine = Math.min(0.85, Math.abs(this.crankVelocity) * 0.12) * dt;
-        nextX += nx * giveLine;
-        nextZ += nz * giveLine;
+        // Slight spray shimmer near apex of the leap
+        if (!this.jumpPeakSplashed && progress >= 0.45) {
+          this.jumpPeakSplashed = true;
+          this.spawnSplashDrops(this.bobberPos.x, this.bobberPos.z, 10, 0.9);
+        }
+
+        // Resuming light cranking during breach helps keep control without snapping
+        if (rawCwNorm > 0.08 && rawCwNorm < 0.65 && this.tension < 0.9) {
+          const controlPull = reel.retrieveSpeed * 0.28 * rawCwNorm * dt;
+          nextX -= nx * controlPull;
+          nextZ -= nz * controlPull;
+        }
+
+        if (this.jumpTimer <= 0) {
+          // Dramatic water re-entry splash!
+          this.jumpActive = false;
+          this.jumpRecoveryTimer = 0.42;
+          fishJumpY = 0;
+          this.spawnRipple(this.bobberPos.x, this.bobberPos.z, 5.8, 1.55);
+          this.spawnSplashDrops(this.bobberPos.x, this.bobberPos.z, 22, 1.45);
+          audioEngine.playSplash(0.95);
+          haptics.fishRun(this.settings.hapticsEnabled);
+          this.screenShake = Math.max(this.screenShake, 0.24);
+        }
+      } else {
+        // Erratic lateral zig-zag darting (calmer when tired near bank, still lively!)
+        const dartMult = this.thrashActive ? 1.25 + this.thrashIntensity * 0.35 : 0.85;
+        const lateralMove =
+          this.surgeDir *
+          (this.fishSurging && !isTired ? 2.25 : 0.68) *
+          dartMult *
+          fish.species.swimSpeed *
+          (0.45 + this.fishStamina * 0.55) *
+          dt;
+        nextX += -nz * lateralMove;
+        nextZ += nx * lateralMove;
+
+        // Fish counter-pull: noticeable during strong surges & thrash kicks, minimal when Tired — Near Bank
+        if (isStrongSurge) {
+          const pullOut =
+            (0.65 + this.dragSlipIntensity * 0.72) *
+            dt *
+            (1.15 - this.dragLevel * 0.55) *
+            staminaPullScale;
+          nextX += nx * pullOut;
+          nextZ += nz * pullOut;
+        } else if (this.fishSurging && isTired) {
+          const weakPull = 0.25 * dt * staminaPullScale;
+          nextX += nx * weakPull;
+          nextZ += nz * weakPull;
+        }
+
+        // Immediate responsive pull-in whenever player turns crank CW and tension is below snap threshold
+        if (rawCwNorm > 0.025 && this.tension < 0.94) {
+          const surgeFactor = isStrongSurge ? 0.56 : isTired || isNearBank ? 1.4 : 1.06;
+          const snagDrag = this.snagActive ? Math.max(0.32, 0.72 - this.snagSeverity * 0.32) : 1.0;
+          const driveSpeed = Math.max(rawCwNorm * 0.85, posCrank);
+          const pullIn = reel.retrieveSpeed * 0.78 * driveSpeed * surgeFactor * snagDrag * dt;
+          nextX -= nx * pullIn;
+          nextZ -= nz * pullIn;
+        } else if (this.crankVelocity < -0.35 && isStrongSurge) {
+          const giveLine = Math.min(0.85, Math.abs(this.crankVelocity) * 0.12) * dt;
+          nextX += nx * giveLine;
+          nextZ += nz * giveLine;
+        }
       }
 
       reelAngVel = this.crankVelocity;
@@ -1566,25 +1975,64 @@ export class FishingEngine {
 
       this.bobberPos.x = clampedPos.x;
       this.bobberPos.z = clampedPos.z;
-      this.bobberPos.y = -0.1 + (this.fishSurging && !isTired && fish.species.id === 'haruan' ? Math.max(0, Math.sin(this.elapsedTime * 11)) * 0.55 : 0);
+      const surfaceBob = this.thrashActive ? Math.abs(thrashOsc) * 0.08 * this.thrashIntensity : 0;
+      this.bobberPos.y = -0.1 + fishJumpY + surfaceBob;
       this.env.bobberGroup.position.copy(this.bobberPos);
 
-      fish.model.group.position.set(this.bobberPos.x, this.bobberPos.y - 0.12, this.bobberPos.z);
-      fish.model.group.rotation.y = Math.atan2(this.surgeDir * -nz, this.surgeDir * nx);
-      fish.model.animate(this.elapsedTime, isStrongSurge ? 1.0 : isNearBank ? 0.32 : 0.55);
+      // Update 3D fish position, breach pitch/twist & thrash headshake flail!
+      fish.model.group.position.set(
+        this.bobberPos.x,
+        this.bobberPos.y - (this.jumpActive ? 0.02 : 0.12 + profile.bottomGrind * 0.12 * (1 - (isNearBank ? 0.65 : 0))),
+        this.bobberPos.z
+      );
 
-      // Dynamic rod bend & high-frequency tip/line vibration tied to crank velocity, tension, and surge
+      if (this.jumpActive) {
+        const progress = THREE.MathUtils.clamp(1 - this.jumpTimer / this.jumpDuration, 0, 1);
+        const heading = Math.atan2(this.jumpVx, this.jumpVz);
+        // Pitch nose UP during launch, horizontal at apex, dive nose DOWN on re-entry + twist roll!
+        const pitch = -Math.cos(progress * Math.PI) * 0.85;
+        const twist = Math.sin(progress * Math.PI * 2.5 + this.elapsedTime * this.jumpTwistRate) * 0.65;
+        fish.model.group.rotation.set(pitch, heading + twist * 0.25, twist);
+        fish.model.animate(this.elapsedTime, 1.55, 1.0, true);
+      } else {
+        const baseYaw = Math.atan2(this.surgeDir * -nz, this.surgeDir * nx);
+        const headShakeYaw = this.thrashActive ? thrashOsc * 0.28 * this.thrashIntensity : 0;
+        const headShakeRoll = this.thrashActive ? Math.cos(this.thrashPhase * 1.15) * 0.24 * this.thrashIntensity : 0;
+        fish.model.group.rotation.set(
+          this.fishSurging ? -0.12 * profile.bottomGrind : 0,
+          baseYaw + headShakeYaw,
+          headShakeRoll
+        );
+        fish.model.animate(
+          this.elapsedTime,
+          isStrongSurge ? 1.12 : isNearBank ? 0.36 : 0.62,
+          this.thrashIntensity,
+          false
+        );
+      }
+
+      // Dynamic rod bend & high-frequency tip/line vibration tied to crank, tension, surge, thrash & breach
       bendAmount = THREE.MathUtils.clamp(
-        this.tension * 1.15 + posCrank * 0.18 + this.dragSlipIntensity * 0.22 + (this.snagActive ? 0.14 : 0),
-        0.22,
-        1.28
+        this.tension * 1.15 +
+          posCrank * 0.18 +
+          this.dragSlipIntensity * 0.22 +
+          (this.thrashActive ? this.thrashIntensity * 0.16 : 0) +
+          (this.jumpActive ? -0.12 : 0) +
+          (this.snagActive ? 0.14 : 0),
+        0.18,
+        1.32
       );
       bendSide = THREE.MathUtils.clamp((this.bobberPos.x - this.anglerX) / 10, -1, 1);
       tipVib = THREE.MathUtils.clamp(
-        (this.tension * 0.45 + (isStrongSurge ? 0.56 : 0.12) + Math.abs(this.crankVelocity) / 28 + (this.snagActive ? 0.3 : 0)) *
+        (this.tension * 0.45 +
+          (isStrongSurge ? 0.56 : 0.14) +
+          (this.thrashActive ? this.thrashIntensity * 0.48 : 0) +
+          (this.jumpActive ? 0.55 : 0) +
+          Math.abs(this.crankVelocity) / 28 +
+          (this.snagActive ? 0.3 : 0)) *
           speciesVibMult,
-        0.08,
-        1.45
+        0.1,
+        1.65
       );
       this.lineVibration = tipVib;
 
@@ -1599,21 +2047,28 @@ export class FishingEngine {
         this.fightStage
       );
 
-      // Warning state detection: snap risk, obstacle snag, slack, or surge slip
+      // Warning & concise Malay cue detection (snap, jump, snag, slack, thrash, surge_slip)
       this.warningCueCooldown = Math.max(0, this.warningCueCooldown - dt);
       if ((this.tension > 0.81 && rawCwNorm > 0.35) || this.tension > 0.89) {
         this.fightWarning = 'snap';
+        this.currentFightCue = 'Risiko Putus!';
         this.warningIntensity = THREE.MathUtils.clamp((this.tension - 0.77) / 0.2, 0.3, 1.0);
         if (this.warningCueCooldown <= 0) {
           audioEngine.playWarningCue('snap');
           haptics.snapWarning(this.settings.hapticsEnabled);
           this.warningCueCooldown = 0.65;
         }
+      } else if (this.jumpActive) {
+        this.fightWarning = 'jump';
+        this.currentFightCue = rawCwNorm > 0.55 ? 'Kendur Sekejap!' : 'Ikan Meloncat!';
+        this.warningIntensity = 0.9;
       } else if (this.snagActive) {
         this.fightWarning = 'snag';
+        this.currentFightCue = `Sangkut: ${this.snagObstacleLabel ?? 'Halangan'}`;
         this.warningIntensity = this.snagSeverity;
       } else if (this.tension < 0.21 && !this.fishSurging && (rawCwNorm < 0.18 || this.slackTimer > 0.45)) {
         this.fightWarning = 'slack';
+        this.currentFightCue = 'Kendur Sekejap!';
         this.warningIntensity = THREE.MathUtils.clamp((0.24 - this.tension) / 0.2, 0.3, 1.0);
         if (this.warningCueCooldown <= 0 && this.slackTimer > 0.55) {
           audioEngine.playWarningCue('slack');
@@ -1622,9 +2077,15 @@ export class FishingEngine {
         }
       } else if (isStrongSurge && this.dragSlipIntensity > 0.42 && this.crankVelocity < 0.2) {
         this.fightWarning = 'surge_slip';
+        this.currentFightCue = 'Brek Gelincir!';
         this.warningIntensity = this.dragSlipIntensity;
+      } else if (this.thrashActive && this.thrashIntensity > 0.54) {
+        this.fightWarning = 'thrash';
+        this.currentFightCue = 'Meronta Kuat!';
+        this.warningIntensity = this.thrashIntensity;
       } else {
         this.fightWarning = 'none';
+        this.currentFightCue = null;
         this.warningIntensity = 0;
       }
 
@@ -1655,10 +2116,12 @@ export class FishingEngine {
 
       if (this.tension > 0.93) {
         // Extra forgiving snap window while clearing an obstacle snag
-        this.highTensionTimer += dt * (this.snagActive ? 0.65 : 1.0);
+        this.highTensionTimer += dt * (this.snagActive ? 0.65 : this.jumpActive ? 1.15 : 1.0);
         this.statusText = this.snagActive
-          ? `Snag tension high (${this.snagObstacleLabel ?? 'Obstacle'})! Ease (Space) or move left/right!`
-          : 'Danger! Line near snap — ease crank or drop drag!';
+          ? `Tegangan tersangkut tinggi (${this.snagObstacleLabel ?? 'Halangan'})! Longgarkan (Space) atau gerak kiri/kanan!`
+          : this.jumpActive
+            ? 'Ikan meloncat! Kendur sekejap dan karau semula bila masuk air!'
+            : 'Bahaya! Tali hampir putus — longgarkan kayuhan atau kurangkan brek!';
         if (this.highTensionTimer > 1.35) {
           this.failCatch('snapped');
         }
@@ -1676,32 +2139,37 @@ export class FishingEngine {
       }
 
       const curDist = this.getLineDistance();
-      if (curDist <= 2.45 && (!this.fishSurging || isTired)) {
+      if (curDist <= 2.45 && (!this.fishSurging || isTired) && !this.jumpActive) {
         this.completeCatch();
-      } else if (curDist <= 3.8) {
-        this.statusText = `${fish.species.localName} is exhausted near bank! Press NET FISH!`;
+      } else if (curDist <= 3.8 && !this.jumpActive) {
+        this.statusText = `${fish.species.localName} sudah penat di tepi tebing! Tekan SAUK IKAN!`;
+      } else if (this.jumpActive) {
+        this.statusText = `${fish.species.localName} meloncat! Kendur sekejap, karau semula bila jatuh!`;
       } else if (this.fightWarning === 'snag') {
-        this.statusText = `Line rubbing ${this.snagObstacleLabel ?? 'obstacle'}! Move left/right (A/D) or ease (Space).`;
+        this.statusText = `Tali bergesel pada ${this.snagObstacleLabel ?? 'halangan'}! Gerak kiri/kanan (A/D) atau longgar (Space).`;
       } else if (this.fightWarning === 'snap') {
-        this.statusText = `Snap risk! Slow crank or ease drag (${fish.species.localName}).`;
+        this.statusText = `Risiko putus! Perlahan kayuhan atau turun brek (${fish.species.localName}).`;
       } else if (this.fightWarning === 'slack') {
-        this.statusText = `Line slack! Crank clockwise to keep ${fish.species.localName} pinned.`;
+        this.statusText = `Kendur sekejap! Pusing mesin ikut jam untuk kekalkan ${fish.species.localName}.`;
+      } else if (this.fightWarning === 'thrash') {
+        this.statusText = `${fish.species.localName} meronta kuat! Tahan tegangan stabil.`;
       } else if (isStrongSurge) {
         this.statusText =
           this.dragSlipIntensity > 0.45
-            ? `${fish.species.localName} ripping drag! Hold steady or ease!`
-            : `${fish.species.localName} is making a run! Manage drag.`;
+            ? `${fish.species.localName} merentap brek kuat! Tahan atau longgarkan!`
+            : `${fish.species.localName} sedang memecut! Kawal brek mesin.`;
       } else if (isTired) {
-        this.statusText = `${fish.species.localName} is tiring! Crank clockwise to bring it in!`;
+        this.statusText = `${fish.species.localName} semakin letih! Pusing mesin ikut jam untuk naikkan!`;
       } else {
-        this.statusText = `Reel ${fish.species.localName} in steadily!`;
+        this.statusText = `Karau ${fish.species.localName} masuk dengan tenang!`;
       }
     } else if (this.phase === 'caught') {
       pose = 'celebrate';
       if (this.caughtDisplayMesh) {
         this.caughtDisplayMesh.position.x = this.anglerX;
-        this.caughtDisplayMesh.position.y = JETTY_DECK_Y + 1.26 + Math.sin(this.elapsedTime * 3.0) * 0.04;
-        this.caughtDisplayMesh.rotation.y = Math.PI * 0.48 + Math.sin(this.elapsedTime * 1.4) * 0.25;
+        this.caughtDisplayMesh.position.y = JETTY_DECK_Y + 1.34 + Math.sin(this.elapsedTime * 3.0) * 0.035;
+        this.caughtDisplayMesh.position.z = this.anglerZ - 0.56;
+        this.caughtDisplayMesh.rotation.y = Math.PI * 0.48 + Math.sin(this.elapsedTime * 1.4) * 0.22;
       }
     }
 
@@ -1790,6 +2258,28 @@ export class FishingEngine {
       lookY = JETTY_DECK_Y + 1.32;
       lookZ = this.anglerZ;
       targetFov = 40;
+    } else if (this.phase === 'caught') {
+      // Dedicated trophy inspection framing (both 1P & 3P) placing head, tail & fins in the open upper 60%+ above the bottom sheet
+      const aspect = Math.max(0.42, this.camera.aspect || 1.33);
+      const isPortrait = aspect < 0.9;
+      targetFov = isPortrait ? 50 : 45;
+      const halfTanY = Math.tan(THREE.MathUtils.degToRad(targetFov * 0.5));
+      const halfTanX = halfTanY * aspect;
+      // Fit ~1.6m fish span comfortably with side breathing room regardless of viewport width
+      const minDistForWidth = 0.88 / Math.max(0.18, halfTanX);
+      const dist = isPortrait
+        ? THREE.MathUtils.clamp(minDistForWidth, 2.75, 4.1)
+        : THREE.MathUtils.clamp(Math.max(2.15, minDistForWidth), 2.15, 2.85);
+      const fishY = JETTY_DECK_Y + 1.34;
+      const fishZ = this.anglerZ - 0.56;
+      targetX = this.anglerX + (isPortrait ? 0.18 : 0.48);
+      targetY = fishY + 0.14;
+      targetZ = fishZ - dist;
+      // Pitch look target downward relative to the fish so it projects into the upper-center (~34-38% from top) above the bottom sheet
+      const verticalLift = dist * halfTanY * (isPortrait ? 0.34 : 0.32);
+      lookX = this.anglerX;
+      lookY = fishY - verticalLift;
+      lookZ = fishZ + 0.2;
     } else if (this.cameraMode === 'first') {
       // Unobstructed eye-level 1P camera positioned clear of jetty props & angler body rig
       targetX = this.anglerX;
@@ -1817,19 +2307,11 @@ export class FishingEngine {
         this.phase === 'fighting' || this.phase === 'floating' || this.phase === 'bite' || this.phase === 'nibble'
           ? THREE.MathUtils.lerp(this.anglerX, this.bobberPos.x, 0.52)
           : THREE.MathUtils.lerp(this.anglerX, this.aimX, 0.32);
-      lookY = this.phase === 'caught' ? JETTY_DECK_Y + 1.25 : 0.45;
+      lookY = 0.45;
       lookZ =
         this.phase === 'fighting' || this.phase === 'floating' || this.phase === 'bite' || this.phase === 'nibble'
           ? THREE.MathUtils.lerp(-3, this.bobberPos.z, 0.6)
           : -10;
-      if (this.phase === 'caught') {
-        targetX = this.anglerX + 0.9;
-        targetY = JETTY_DECK_Y + 1.55;
-        targetZ = this.anglerZ - 2.2;
-        lookX = this.anglerX;
-        lookY = JETTY_DECK_Y + 1.3;
-        lookZ = this.anglerZ;
-      }
       const crankFovPull =
         this.phase === 'fighting' ? Math.max(0, this.crankVelocity) * 0.15 : 0;
       targetFov =
@@ -1916,6 +2398,7 @@ export class FishingEngine {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     this.renderer.domElement.removeEventListener('pointermove', this.handlePointerMove);
+    this.renderer.domElement.removeEventListener('pointerdown', this.handlePointerDown);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
     this.env.dispose();
     this.renderer.dispose();

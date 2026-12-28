@@ -44,7 +44,7 @@ const INITIAL_HUD: HudSnapshot = {
   fishStamina: 1,
   fishSurging: false,
   hookedFishName: null,
-  statusText: 'Aim over Sungai Kinta and hold Cast to begin.',
+  statusText: 'Halakan ke Sungai Kinta dan tahan Lontar untuk mula.',
   biteTimeLeft: 0,
   canLand: false,
   isReeling: false,
@@ -61,6 +61,12 @@ const INITIAL_HUD: HudSnapshot = {
   anglerX: 0,
   targetX: 0,
   targetZ: -13.5,
+  aimZone: 'tengah',
+  aimGapActive: false,
+  aimGapLabel: null,
+  fishJumping: false,
+  fishThrashing: false,
+  fightCue: null,
   activeFishCount: 9,
 };
 
@@ -128,9 +134,9 @@ export default function App() {
         onLineBrokenOrLost: (reason, fishName) => {
           setProgress((prev) => ({ ...prev, totalLost: prev.totalLost + 1 }));
           if (reason === 'snapped') {
-            showToast('Line snapped! Lower drag when fish surge.');
+            showToast('Tali putus! Longgarkan brek apabila ikan merentap kuat.');
           } else {
-            showToast(fishName ? `${fishName} threw the hook.` : 'Fish got away.');
+            showToast(fishName ? `${fishName} berjaya melepaskan diri.` : 'Ikan terlepas.');
           }
         },
         onCatch: (payload) => {
@@ -221,7 +227,7 @@ export default function App() {
     setActiveModal(null);
     setScreen('playing');
     engineRef.current?.resetToIdle();
-    showToast(`Now fishing at ${loc.name}`);
+    showToast(`Kini memancing di ${loc.name}`);
   };
 
   const handleToggleCamera = () => {
@@ -240,7 +246,19 @@ export default function App() {
     const nextWeather = WEATHER_ORDER[nextWeatherIdx];
     setSettings((prev) => ({ ...prev, timeOfDay: nextTime, weather: nextWeather }));
     const activeLoc = getLocation(progressRef.current.selectedLocationId);
-    showToast(`${activeLoc.name.split('–')[0].trim()} · ${nextTime.charAt(0).toUpperCase() + nextTime.slice(1)} (${nextWeather})`);
+    const timeLabels: Record<TimeOfDay, string> = {
+      morning: 'Pagi',
+      noon: 'Tengah Hari',
+      afternoon: 'Petang',
+      dusk: 'Senja',
+      night: 'Malam',
+    };
+    const weatherLabels: Record<WeatherType, string> = {
+      clear: 'Cerah',
+      cloudy: 'Mendung',
+      rain: 'Hujan',
+    };
+    showToast(`${activeLoc.name.split('–')[0].trim()} · ${timeLabels[nextTime]} (${weatherLabels[nextWeather]})`);
   };
 
   const recordCatch = (released: boolean) => {
@@ -286,8 +304,8 @@ export default function App() {
 
     showToast(
       released
-        ? `Released ${species.localName} (+RM ${record.rewardRm} conservation bonus)`
-        : `Logged ${species.localName} (${weightKg.toFixed(2)} kg) · +RM ${record.rewardRm}`
+        ? `${species.localName} dilepaskan (+RM ${record.rewardRm} bonus pemuliharaan)`
+        : `Direkod: ${species.localName} (${weightKg.toFixed(2)} kg) · +RM ${record.rewardRm}`
     );
     setPendingCatch(null);
     engineRef.current?.resetToIdle();
@@ -296,7 +314,7 @@ export default function App() {
   const handleResetProgress = () => {
     const fresh = clearAllProgress();
     setProgress(fresh);
-    showToast('Saved progress has been reset.');
+    showToast('Semua rekod permainan telah diset semula.');
   };
 
   return (
@@ -308,17 +326,17 @@ export default function App() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0b120e]/95 p-6 text-center">
           <div className="max-w-sm rounded-lg border border-white/15 bg-[#131d17] p-6">
             <h2 className="font-display text-2xl font-bold text-[#f2f4f0]">
-              3D Graphics Interrupted
+              Grafik 3D Tergendala
             </h2>
             <p className="mt-2 text-sm text-[#bcc6be]">
-              Your browser reset the WebGL context. Reload the page to continue fishing at Sungai Kinta.
+              Pelayar anda menetapkan semula konteks WebGL. Muat semula halaman untuk terus memancing di Kampung Pisang.
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
               className="mt-4 rounded-md bg-[#d4a853] px-5 py-2.5 text-sm font-bold text-[#0b120e] cursor-pointer"
             >
-              Reload Game
+              Muat Semula
             </button>
           </div>
         </div>
@@ -365,6 +383,8 @@ export default function App() {
           onAdjustDrag={(d) => engineRef.current?.adjustDrag(d)}
           onWalkStart={(dir) => engineRef.current?.setWalkInput(dir)}
           onWalkStop={() => engineRef.current?.setWalkInput(0)}
+          onAimPreset={(zone) => engineRef.current?.setAimPreset(zone)}
+          onAimGap={() => engineRef.current?.aimAtGap()}
           onResetAfterEnd={() => engineRef.current?.resetToIdle()}
         />
       )}
@@ -402,7 +422,7 @@ export default function App() {
           onClose={() => setActiveModal(null)}
           onEquipRod={(id) => {
             setProgress((p) => ({ ...p, equippedRodId: id }));
-            showToast('Rod equipped.');
+            showToast('Joran telah dipasang.');
           }}
           onBuyRod={(id, price) => {
             setProgress((p) =>
@@ -410,11 +430,11 @@ export default function App() {
                 ? { ...p, coinsRm: p.coinsRm - price, ownedRodIds: [...p.ownedRodIds, id], equippedRodId: id }
                 : p
             );
-            showToast('Purchased & equipped new rod.');
+            showToast('Joran baharu dibeli & dipasang.');
           }}
           onEquipReel={(id) => {
             setProgress((p) => ({ ...p, equippedReelId: id }));
-            showToast('Reel equipped.');
+            showToast('Mesin telah dipasang.');
           }}
           onBuyReel={(id, price) => {
             setProgress((p) =>
@@ -422,11 +442,11 @@ export default function App() {
                 ? { ...p, coinsRm: p.coinsRm - price, ownedReelIds: [...p.ownedReelIds, id], equippedReelId: id }
                 : p
             );
-            showToast('Purchased & equipped new reel.');
+            showToast('Mesin baharu dibeli & dipasang.');
           }}
           onEquipLine={(id) => {
             setProgress((p) => ({ ...p, equippedLineId: id }));
-            showToast('Line spooled.');
+            showToast('Tali telah digulung.');
           }}
           onBuyLine={(id, price) => {
             setProgress((p) =>
@@ -434,11 +454,11 @@ export default function App() {
                 ? { ...p, coinsRm: p.coinsRm - price, ownedLineIds: [...p.ownedLineIds, id], equippedLineId: id }
                 : p
             );
-            showToast('Purchased & spooled new line.');
+            showToast('Tali baharu dibeli & digulung.');
           }}
           onEquipBait={(id) => {
             setProgress((p) => ({ ...p, equippedBaitId: id }));
-            showToast('Bait changed.');
+            showToast('Umpan telah ditukar.');
           }}
           onBuyBait={(id, price) => {
             setProgress((p) =>
@@ -446,7 +466,7 @@ export default function App() {
                 ? { ...p, coinsRm: p.coinsRm - price, ownedBaitIds: [...p.ownedBaitIds, id], equippedBaitId: id }
                 : p
             );
-            showToast('Purchased & rigged new bait.');
+            showToast('Umpan baharu dibeli & dipasang.');
           }}
         />
       )}
@@ -474,15 +494,15 @@ export default function App() {
 
       {/* Non-intrusive Toast Notification */}
       {toastMsg && (
-        <div className="pointer-events-none fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-md border border-[#d4a853]/50 bg-[#0e1611]/95 px-4 py-2 text-xs font-medium text-[#f2f4f0] shadow-lg whitespace-nowrap">
+        <div className="kp-toast-safe pointer-events-none fixed left-1/2 -translate-x-1/2 rounded-md border border-[#d4a853]/50 bg-[#0e1611]/95 px-3.5 py-1.5 text-xs font-medium text-[#f2f4f0] shadow-lg text-center">
           {toastMsg}
         </div>
       )}
 
       {/* Offline PWA Notification */}
       {!isOnline && (
-        <div className="pointer-events-none fixed bottom-3 left-3 z-50 rounded-md border border-amber-400/50 bg-[#2b2110]/95 px-3 py-1.5 text-[11px] font-medium text-amber-100">
-          Offline Mode — Cached game data active
+        <div className="kp-offline-safe pointer-events-none fixed rounded-md border border-amber-400/50 bg-[#2b2110]/95 px-3 py-1.5 text-[11px] font-medium text-amber-100">
+          Mod Luar Talian — Data permainan simpanan aktif
         </div>
       )}
     </div>
