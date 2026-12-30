@@ -21,6 +21,7 @@ import {
 import {
   ActiveModal,
   CameraMode,
+  CatchRecord,
   CharacterId,
   GameSettings,
   HudSnapshot,
@@ -266,14 +267,34 @@ export default function App() {
     const { species, weightKg, lengthCm, rewardRm, baitName, isPersonalBestWeight, isPersonalBestLength } =
       pendingCatch;
 
-    const record = {
-      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    const isThreatened = species.ecoStatus === 'terancam' || species.alsoSensitive;
+    const isInvasive = species.ecoStatus === 'invasif';
+    const isBonus = species.ecoStatus === 'bonus';
+    const isBonusPrawn = species.id === 'udang_galah';
+    const finalRewardRm = released
+      ? isBonus
+        ? Math.round(rewardRm * (isBonusPrawn ? 0.85 : 1.3))
+        : species.ecoStatus === 'terancam'
+          ? Math.round(rewardRm * 1.15)
+          : species.alsoSensitive
+            ? Math.round(rewardRm * 0.9)
+            : isInvasive
+              ? Math.round(rewardRm * 0.25)
+              : Math.round(rewardRm * 0.65)
+      : isBonus
+        ? Math.round(rewardRm * (isBonusPrawn ? 1.35 : 0.9))
+        : isInvasive
+          ? Math.round(rewardRm * 1.2)
+          : rewardRm;
+
+    const record: CatchRecord = {
+      id: `c_${Date.now()}_${Math.floor(Math.random() * 999)}`,
       speciesId: species.id,
       speciesName: species.localName,
       scientificName: species.scientificName,
       weightKg,
       lengthCm,
-      rewardRm: released ? Math.round(rewardRm * 0.6) : rewardRm,
+      rewardRm: finalRewardRm,
       locationId: getLocation(progress.selectedLocationId).id,
       locationName: getLocation(progress.selectedLocationId).name,
       anglerId: progress.selectedCharacter,
@@ -304,8 +325,18 @@ export default function App() {
 
     showToast(
       released
-        ? `${species.localName} dilepaskan (+RM ${record.rewardRm} bonus pemuliharaan)`
-        : `Direkod: ${species.localName} (${weightKg.toFixed(2)} kg) · +RM ${record.rewardRm}`
+        ? isBonus
+          ? `Haiwan Ajaib! ${species.localName} dilepaskan (+RM ${record.rewardRm} bonus!)`
+          : isThreatened
+            ? `${species.localName} dilepaskan (+RM ${record.rewardRm} bonus pemuliharaan!)`
+            : isInvasive
+              ? `${species.localName} (invasif) dilepaskan (+RM ${record.rewardRm})`
+              : `${species.localName} dilepaskan (+RM ${record.rewardRm} bonus pemuliharaan)`
+        : isBonus
+          ? `Haiwan Ajaib! ${species.localName} direkodkan (+RM ${record.rewardRm} bonus!)`
+          : isInvasive
+            ? `Disimpan: ${species.localName} (${weightKg.toFixed(2)} kg) · +RM ${record.rewardRm} (kawalan invasif!)`
+            : `Direkod: ${species.localName} (${weightKg.toFixed(2)} kg) · +RM ${record.rewardRm}`
     );
     setPendingCatch(null);
     engineRef.current?.resetToIdle();

@@ -10,7 +10,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { CHARACTER_LIST, CHARACTERS, getLocation } from '../game/data';
+import { CHARACTER_LIST, CHARACTERS, FISH_LIST, getLocation } from '../game/data';
 import { ActiveModal, CharacterId, GameSettings, PlayerProgress } from '../game/types';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -184,7 +184,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
         <div className="hidden md:flex flex-col items-end gap-1.5 text-right text-xs text-[#c7d1c8]">
           <div className="font-medium text-[#eef2ee]">{activeLoc.name}</div>
           <div className="font-mono-num">
-            {progress.totalLanded} Tangkapan · {Object.keys(progress.bestCatchBySpecies).length}/3 Spesies
+            {progress.totalLanded} Tangkapan · {Object.keys(progress.bestCatchBySpecies).length}/{FISH_LIST.length} Spesies
           </div>
         </div>
       </div>

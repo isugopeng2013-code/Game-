@@ -1163,6 +1163,157 @@ export function createFishingEnvironment(
     }
   };
 
+  const addWeedPatch = (
+    cx: number,
+    cz: number,
+    radius: number,
+    bladeCount: number,
+    idPrefix: string,
+    label: string
+  ) => {
+    const weedGroup = new THREE.Group();
+    weedGroup.position.set(cx, 0.02, cz);
+    const bladeGeo = new THREE.PlaneGeometry(0.16, 0.65);
+    bladeGeo.translate(0, 0.25, 0);
+    const bladeMat = new THREE.MeshStandardMaterial({
+      color: 0x2c5c32,
+      roughness: 0.78,
+      side: THREE.DoubleSide,
+    });
+    const inst = new THREE.InstancedMesh(bladeGeo, bladeMat, bladeCount);
+    for (let i = 0; i < bladeCount; i++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = Math.sqrt(rand()) * radius * 0.92;
+      const bx = Math.cos(ang) * dist;
+      const bz = Math.sin(ang) * dist;
+      const hScale = 0.6 + rand() * 0.95;
+      _p.set(bx, -0.18, bz);
+      _e.set((rand() - 0.5) * 0.55, rand() * Math.PI, (rand() - 0.5) * 0.55);
+      _q.setFromEuler(_e);
+      _s.set(0.85 + rand() * 0.65, hScale, 1);
+      _m.compose(_p, _q, _s);
+      inst.setMatrixAt(i, _m);
+      _col.setHSL(0.29 + (rand() - 0.5) * 0.06, 0.44, 0.24 + rand() * 0.16);
+      inst.setColorAt(i, _col);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    weedGroup.add(inst);
+    group.add(weedGroup);
+    swayGroups.push({
+      obj: weedGroup,
+      baseZ: 0,
+      baseX: 0,
+      speed: 1.15 + rand() * 0.4,
+      amp: 0.06,
+      phase: rand() * Math.PI * 2,
+    });
+    obstacles.push({
+      id: idPrefix,
+      label,
+      kind: 'weed',
+      shape: 'sphere',
+      cx,
+      cy: 0.0,
+      cz,
+      radius: radius * 0.9,
+    });
+  };
+
+  const addBuoyMarker = (
+    bx: number,
+    bz: number,
+    id: string,
+    label: string,
+    orangeFirst = true
+  ) => {
+    const bg = new THREE.Group();
+    const buoyOrange = new THREE.MeshStandardMaterial({ color: 0xe66835, roughness: 0.35 });
+    const buoyWhite = new THREE.MeshStandardMaterial({ color: 0xf0f2ee, roughness: 0.35 });
+    const bBody = new THREE.Mesh(
+      new THREE.SphereGeometry(0.27, 12, 10),
+      orangeFirst ? buoyOrange : buoyWhite
+    );
+    bBody.scale.set(1, 1.18, 1);
+    bg.add(bBody);
+    const bStripe = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.28, 0.095, 12),
+      orangeFirst ? buoyWhite : buoyOrange
+    );
+    bg.add(bStripe);
+    const cap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.03, 0.42, 6),
+      new THREE.MeshStandardMaterial({ color: 0x262d30, metalness: 0.7, roughness: 0.4 })
+    );
+    cap.position.y = 0.4;
+    bg.add(cap);
+    bg.position.set(bx, 0.08, bz);
+    group.add(bg);
+    floatingProps.push({ mesh: bg, baseY: 0.08, phase: rand() * Math.PI * 2, amp: 0.055 });
+    obstacles.push({
+      id,
+      label,
+      kind: 'buoy',
+      shape: 'sphere',
+      cx: bx,
+      cy: 0.1,
+      cz: bz,
+      radius: 0.48,
+    });
+  };
+
+  const addSunkenWreck = (
+    x: number,
+    z: number,
+    rotY: number,
+    idPrefix: string,
+    label: string
+  ) => {
+    const wreck = new THREE.Group();
+    wreck.position.set(x, -0.02, z);
+    wreck.rotation.set(0.14, rotY, -0.18);
+    const wreckMat = new THREE.MeshStandardMaterial({
+      map: barkPbr.map,
+      normalMap: barkPbr.normalMap,
+      roughness: 0.96,
+      color: 0x3b3228,
+    });
+    const keel = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.18, 0.26), wreckMat);
+    keel.position.y = 0.06;
+    wreck.add(keel);
+    for (let i = -3; i <= 3; i++) {
+      const ribH = 0.62 - Math.abs(i) * 0.07;
+      const rib = new THREE.Mesh(
+        new THREE.TorusGeometry(0.56 - Math.abs(i) * 0.04, 0.055, 6, 12, Math.PI),
+        wreckMat
+      );
+      rib.position.set(i * 0.46, 0.02, 0);
+      rib.rotation.y = Math.PI / 2;
+      rib.rotation.z = Math.PI;
+      rib.scale.set(1, ribH / 0.56, 1);
+      rib.castShadow = true;
+      wreck.add(rib);
+    }
+    const bowPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 1.05, 7), wreckMat);
+    bowPost.position.set(1.62, 0.35, 0);
+    bowPost.rotation.z = -0.35;
+    wreck.add(bowPost);
+    group.add(wreck);
+    obstacles.push({
+      id: `${idPrefix}_hull`,
+      label,
+      kind: 'wreck',
+      shape: 'capsule',
+      ax: x - Math.cos(rotY) * 1.55,
+      ay: 0.15,
+      az: z + Math.sin(rotY) * 1.55,
+      bx: x + Math.cos(rotY) * 1.55,
+      by: 0.15,
+      bz: z - Math.sin(rotY) * 1.55,
+      radius: 0.72,
+    });
+  };
+
   // ---- DISTANT SILHOUETTE LANDMARK BUILDER (vast cinematic depth haze!) ----
   const landmarkGroup = new THREE.Group();
   const buildMiningTower = (x: number, y: number, z: number, scale = 1) => {
@@ -1617,6 +1768,10 @@ export function createFishingEnvironment(
     jettyGroup.add(chairGroup);
 
     addRebaLog(-8.6, 0.18, -9.2, [0.18, 0.35, 1.32], 6.2, 0.24, 0.34, 'kinta_reba', 'Batang Kayu Reba', 4);
+    addRebaLog(7.6, 0.14, -14.8, [-0.14, -0.45, 1.28], 5.4, 0.2, 0.28, 'kinta_reba_r', 'Dahan Reba Arus', 3);
+    addWeedPatch(-4.8, -15.4, 1.35, 22, 'kinta_weed_l', 'Rumpai Sungai');
+    addWeedPatch(10.2, -9.8, 1.25, 18, 'kinta_weed_r', 'Rumpai Sungai');
+    addBuoyMarker(3.4, -19.2, 'kinta_buoy_mid', 'Pelampung Arus', true);
     addInstancedRocks(
       [
         [-6.2, 0.15, -1.6, 1.1, 0.62, 0.9], [-7.8, 0.3, -2.5, 1.4, 0.78, 1.2],
@@ -1625,7 +1780,8 @@ export function createFishingEnvironment(
         [2.1, 0.05, -26.5, 1.6, 0.65, 1.3], [-16.2, 0.2, -11.5, 1.8, 0.8, 1.3],
         [15.8, 0.15, -14.2, 1.5, 0.7, 1.2], [-5.0, 0.48, 3.2, 0.9, 0.52, 0.8],
         [5.8, 0.45, 3.1, 1.0, 0.55, 0.85], [-21, 0.25, -24.5, 2.8, 1.3, 1.9],
-        [23, 0.3, -26, 3.1, 1.4, 2.2],
+        [23, 0.3, -26, 3.1, 1.4, 2.2], [-3.8, 0.02, -11.4, 1.05, 0.45, 0.92],
+        [4.9, 0.04, -11.8, 1.15, 0.48, 0.96],
       ],
       'Batu Sungai'
     );
@@ -1661,6 +1817,10 @@ export function createFishingEnvironment(
 
     addRebaLog(-9.6, 0.9, -18.5, [0.15, 0.4, 0.25], 5.6, 0.14, 0.36, 'dolah_snag_l', 'Tunggak Reba', 3);
     addRebaLog(10.8, 0.45, -8.8, [-0.12, -0.5, 1.08], 5.8, 0.18, 0.32, 'dolah_snag_r', 'Balak Tenggelam', 3);
+    addSunkenWreck(-1.8, -16.2, 0.38, 'dolah_wreck', 'Bangkai Sampan');
+    addWeedPatch(4.8, -10.8, 1.35, 24, 'dolah_weed_r', 'Rumpai Lombong');
+    addWeedPatch(-9.6, -13.2, 1.25, 20, 'dolah_weed_l', 'Rumpai Lombong');
+    addBuoyMarker(3.8, -21.2, 'dolah_buoy', 'Pelampung Lombong', false);
 
     addInstancedRocks(
       [
@@ -1767,11 +1927,17 @@ export function createFishingEnvironment(
       }
     });
 
+    addRebaLog(-5.4, 0.12, -11.8, [0.12, 0.3, 1.35], 4.8, 0.16, 0.24, 'hasan_log_l', 'Balak Terbenam', 2);
+    addWeedPatch(5.8, -11.2, 1.4, 24, 'hasan_weed_r', 'Semak Air');
+    addWeedPatch(-10.8, -18.4, 1.35, 22, 'hasan_weed_l', 'Semak Air');
+    addBuoyMarker(0.8, -14.8, 'hasan_buoy_mid', 'Pelampung Sangkar', true);
+    addBuoyMarker(6.5, -19.2, 'hasan_buoy_r', 'Pelampung Sangkar', false);
     addInstancedRocks(
       [
         [-9.2, 0.08, -14.5, 2.2, 0.45, 1.5], [10.4, 0.06, -16.8, 2.4, 0.48, 1.6],
         [-15.0, 0.18, -24.0, 2.0, 0.8, 1.4], [16.0, 0.2, -25.5, 2.2, 0.9, 1.5],
         [-6.5, 0.22, -2.1, 1.1, 0.5, 0.9], [6.8, 0.2, -1.9, 1.2, 0.52, 1.0],
+        [4.2, 0.02, -8.8, 0.95, 0.44, 0.88],
       ],
       'Tebing Batu',
       0.13,
@@ -1888,6 +2054,10 @@ export function createFishingEnvironment(
       group.add(fl);
     });
 
+    addWeedPatch(-8.8, -11.4, 1.85, 28, 'teratai_weed_l', 'Selirat Teratai');
+    addWeedPatch(8.8, -12.6, 1.85, 28, 'teratai_weed_r', 'Selirat Teratai');
+    addWeedPatch(-1.4, -20.2, 1.75, 26, 'teratai_weed_far', 'Selirat Teratai');
+    addRebaLog(4.6, 0.1, -9.2, [-0.08, 0.28, 1.42], 4.2, 0.12, 0.18, 'teratai_snag', 'Ranting Tenggelam', 3);
     addInstancedRocks(
       [
         [-8.0, 0.12, -2.5, 1.1, 0.5, 0.9], [8.5, 0.14, -2.8, 1.2, 0.55, 0.95],
@@ -1975,10 +2145,15 @@ export function createFishingEnvironment(
       radius: 0.65,
     });
 
+    addRebaLog(-6.6, 0.12, -12.4, [0.1, 0.42, 1.38], 5.0, 0.16, 0.24, 'ngah_reba_l', 'Dahan Reba', 3);
+    addWeedPatch(4.8, -11.6, 1.35, 22, 'ngah_weed_r', 'Rumpai Kolam');
+    addWeedPatch(-9.8, -17.6, 1.3, 20, 'ngah_weed_l', 'Rumpai Kolam');
+    addBuoyMarker(-1.8, -15.4, 'ngah_buoy_mid', 'Pelampung Jaring', true);
     addInstancedRocks(
       [
         [-7.2, 0.1, -1.6, 0.95, 0.42, 0.8], [7.4, 0.12, -1.8, 1.0, 0.45, 0.85],
         [-15.5, 0.18, -22.5, 1.5, 0.55, 1.1], [17.0, 0.15, -24.0, 1.4, 0.5, 1.0],
+        [6.4, 0.04, -15.8, 1.1, 0.48, 0.95],
       ],
       'Batu Tebing',
       0.1,
@@ -2012,31 +2187,13 @@ export function createFishingEnvironment(
     createSampan(-13.8, 0.14, -18.5, 0.38, 0x3b5f7a, 'kongsi_boat_l', 'Bot Pancing');
     createSampan(14.5, 0.14, -22.2, -0.25, 0x7b4538, 'kongsi_boat_r', 'Bot Pancing');
 
-    const buoyGeo = new THREE.SphereGeometry(0.28, 12, 10);
-    const buoyMat = new THREE.MeshStandardMaterial({ color: 0xe66835, roughness: 0.35 });
-    const buoyWhite = new THREE.MeshStandardMaterial({ color: 0xf0f2ee, roughness: 0.35 });
     const buoySpots: [number, number][] = [[-7.2, -13.5], [7.8, -14.8], [-2.5, -24.5], [9.8, -26.5]];
     buoySpots.forEach(([bx, bz], i) => {
-      const bg = new THREE.Group();
-      const bBody = new THREE.Mesh(buoyGeo, i % 2 === 0 ? buoyMat : buoyWhite);
-      bBody.scale.set(1, 1.15, 1);
-      bg.add(bBody);
-      const bStripe = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.1, 12), i % 2 === 0 ? buoyWhite : buoyMat);
-      bg.add(bStripe);
-      bg.position.set(bx, 0.08, bz);
-      group.add(bg);
-      floatingProps.push({ mesh: bg, baseY: 0.08, phase: i * 1.4, amp: 0.06 });
-      obstacles.push({
-        id: `kongsi_buoy_${i}`,
-        label: 'Pelampung Penanda',
-        kind: 'prop',
-        shape: 'sphere',
-        cx: bx,
-        cy: 0.1,
-        cz: bz,
-        radius: 0.45,
-      });
+      addBuoyMarker(bx, bz, `kongsi_buoy_${i}`, 'Pelampung Penanda', i % 2 === 0);
     });
+    addSunkenWreck(2.6, -15.8, -0.45, 'kongsi_wreck', 'Rangka Kapal Korek');
+    addWeedPatch(-9.8, -10.8, 1.5, 26, 'kongsi_weed_l', 'Rumpai Dalam');
+    addWeedPatch(10.6, -19.2, 1.4, 24, 'kongsi_weed_r', 'Rumpai Dalam');
 
     // Detailed corrugated-zinc mining pump shed with doorway, louver vent, steel truss & flanged pipe
     const shed = new THREE.Group();
@@ -2189,11 +2346,15 @@ export function createFishingEnvironment(
     });
 
     addRebaLog(7.2, 0.14, -12.6, [0.05, 0.25, 1.52], 3.8, 0.16, 0.16, 'rail_tie_snag', 'Pengalas Landasan', 0);
+    addRebaLog(-6.2, 0.1, -15.4, [0.1, -0.35, 1.42], 4.2, 0.14, 0.2, 'rail_tie_snag_l', 'Pengalas Tenggelam', 1);
+    addWeedPatch(2.8, -16.2, 1.4, 24, 'rail_weed_r', 'Semak Takungan');
+    addWeedPatch(-8.6, -10.2, 1.35, 22, 'rail_weed_l', 'Semak Takungan');
+    addBuoyMarker(-3.2, -12.2, 'rail_buoy', 'Pelampung Lama', true);
     addInstancedRocks(
       [
         [-6.4, 0.18, -2.0, 1.2, 0.62, 1.0], [6.8, 0.2, -2.2, 1.35, 0.66, 1.05],
         [-13.5, 0.22, -23.0, 1.8, 0.72, 1.3], [15.0, 0.24, -22.8, 1.9, 0.78, 1.4],
-        [1.5, 0.08, -19.2, 1.3, 0.5, 1.05],
+        [1.5, 0.08, -19.2, 1.3, 0.5, 1.05], [-1.8, 0.05, -9.8, 1.15, 0.52, 0.96],
       ],
       'Batu Landasan',
       0.08,
@@ -2208,13 +2369,16 @@ export function createFishingEnvironment(
     addRebaLog(-7.2, 0.38, -10.8, [0.16, 0.42, 1.24], 7.8, 0.32, 0.46, 'reba_lama_l1', 'Batang Pokok Hutan', 5);
     addRebaLog(8.4, 0.34, -13.2, [-0.14, -0.35, 1.28], 7.4, 0.28, 0.42, 'reba_lama_r1', 'Balak Condong', 5);
     addRebaLog(-2.4, 0.16, -18.8, [0.08, 0.18, 1.44], 6.4, 0.24, 0.34, 'reba_lama_mid', 'Longgokan Reba', 4);
+    addSunkenWreck(2.2, -13.6, 0.65, 'reba_wreck', 'Bangkai Sampan Hutan');
+    addWeedPatch(-9.2, -15.6, 1.55, 28, 'reba_weed_l', 'Akar Reba Tebal');
+    addWeedPatch(10.2, -8.8, 1.45, 24, 'reba_weed_r', 'Akar Reba Tebal');
 
     addInstancedRocks(
       [
         [-5.8, 0.24, -2.1, 1.4, 0.78, 1.15], [6.2, 0.22, -1.8, 1.5, 0.75, 1.2],
         [-11.8, 0.38, -17.5, 2.2, 1.25, 1.6], [12.4, 0.36, -18.2, 2.4, 1.3, 1.8],
         [3.6, 0.18, -9.2, 1.4, 0.68, 1.1], [-14.2, 0.3, -6.5, 1.9, 0.95, 1.4],
-        [14.0, 0.28, -7.0, 1.8, 0.9, 1.4],
+        [14.0, 0.28, -7.0, 1.8, 0.9, 1.4], [-3.8, 0.08, -11.8, 1.15, 0.6, 1.0],
       ],
       'Batu Berlumut',
       0.28,

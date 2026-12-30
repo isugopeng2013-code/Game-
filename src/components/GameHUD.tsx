@@ -218,6 +218,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
         </div>
 
+        {/* 3D Floating Location Title visible at the top during mobile & desktop gameplay */}
+        <div className="kp-3d-title-wrap" aria-label="Game Kampung Pisang Batu Gajah">
+          <div className="kp-3d-title-top">Game Kampung Pisang</div>
+          <div className="kp-3d-title-sub">Batu Gajah</div>
+        </div>
+
         {/* CENTER OPEN VIEWPORT (only shows compact Bite prompt when active) */}
         <div className="pointer-events-none relative flex flex-1 items-center justify-center">
           {hud.phase === 'bite' && (

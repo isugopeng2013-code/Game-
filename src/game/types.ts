@@ -21,7 +21,78 @@ export type FishingPhase =
   | 'lost'
   | 'snapped';
 
-export type FishSpeciesId = 'baung' | 'lampam' | 'haruan';
+export type FishSpeciesId =
+  // Ikan Asli Tempatan yang Biasa Ditemui
+  | 'lampam'
+  | 'baung'
+  | 'sebarau'
+  | 'tengalan'
+  | 'kerai'
+  | 'jelawat'
+  | 'kalui'
+  | 'haruan'
+  | 'toman'
+  | 'bujuk'
+  | 'kelabau'
+  | 'tapah'
+  | 'loma'
+  // Ikan Kecil & Pelbagai Spesies Asia / Malaysia
+  | 'puyu'
+  | 'sepat'
+  | 'seluang'
+  | 'pelaga'
+  | 'keli_kampung'
+  | 'tilan'
+  | 'ketutu'
+  | 'tengas'
+  | 'belida'
+  // Ikan Besar / Gergasi Asia & Malaysia
+  | 'tongsan_halus'
+  | 'tongsan_kasar'
+  | 'pacu'
+  | 'rohu'
+  | 'ikan_mas'
+  | 'patin_mekong'
+  | 'arapaima'
+  // Spesies Terancam / Bernilai Tinggi
+  | 'kelah'
+  | 'temoleh'
+  | 'kelisa'
+  | 'patin_buah'
+  // Ikan Pendatang / Invasif
+  | 'tilapia_hitam'
+  | 'lampam_siam'
+  | 'peacock_bass'
+  | 'baung_ekor_merah'
+  | 'jelawat_siam'
+  | 'keli_afrika'
+  | 'patin_siam'
+  // Haiwan Ajaib / Bonus
+  | 'udang_galah'
+  | 'kura_kura'
+  | 'labi_labi'
+  | 'biawak'
+  | 'ular_air';
+
+export type FishEcoStatus = 'asli' | 'terancam' | 'invasif' | 'bonus';
+
+export type FishBodyArchetype =
+  | 'carp'
+  | 'catfish'
+  | 'snakehead'
+  | 'predator_bass'
+  | 'arowana'
+  | 'gourami'
+  | 'tapah'
+  | 'tilapia'
+  | 'featherback'
+  | 'eel'
+  | 'arapaima'
+  | 'prawn'
+  | 'turtle'
+  | 'softshell'
+  | 'lizard'
+  | 'snake';
 
 export type ActiveModal =
   | null
@@ -61,7 +132,11 @@ export interface FishSpecies {
   localName: string;
   scientificName: string;
   category: string;
+  ecoStatus: FishEcoStatus;
+  alsoSensitive?: boolean;
+  archetype: FishBodyArchetype;
   description: string;
+  conservationNote?: string;
   minWeightKg: number;
   maxWeightKg: number;
   minLengthCm: number;
@@ -77,6 +152,12 @@ export interface FishSpecies {
   bodyColor: string;
   bellyColor: string;
   finColor: string;
+  accentColor?: string;
+  pattern?: 'scales' | 'stripes' | 'bars' | 'mottled' | 'smooth' | 'ocellus';
+  bodyLengthUnits?: number;
+  bodyHeightRatio?: number;
+  bodyWidthRatio?: number;
+  rarityWeight?: number; // Lower = rarer spawn chance (default 1.0)
   biteBehavior: string;
 }
 
@@ -238,7 +319,7 @@ export type FightAudioPhase =
 export interface LineObstacleSphere {
   id: string;
   label: string;
-  kind: 'rock' | 'post' | 'prop';
+  kind: 'rock' | 'post' | 'prop' | 'weed' | 'buoy';
   shape: 'sphere';
   cx: number;
   cy: number;
@@ -249,7 +330,7 @@ export interface LineObstacleSphere {
 export interface LineObstacleCapsule {
   id: string;
   label: string;
-  kind: 'log' | 'post' | 'branch' | 'prop';
+  kind: 'log' | 'post' | 'branch' | 'prop' | 'weed' | 'wreck';
   shape: 'capsule';
   ax: number;
   ay: number;

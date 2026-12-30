@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FISH_SPECIES } from './data';
 import { CharacterId, FishSpeciesId } from './types';
 
 export interface PbrTextureSet {
@@ -909,35 +910,52 @@ export function createLeafClusterTexture(baseHue = 0.27, anisotropy = 4): THREE.
   return finalizeTexture(c, 1, 1, true, anisotropy, true);
 }
 
+const finTexCache = new Map<string, THREE.CanvasTexture>();
+const fishPbrCache = new Map<string, PbrTextureSet>();
+
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  const num = parseInt(full, 16);
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+function shadeRgb(rgb: [number, number, number], factor: number): string {
+  const r = Math.max(0, Math.min(255, Math.round(rgb[0] * factor)));
+  const g = Math.max(0, Math.min(255, Math.round(rgb[1] * factor)));
+  const b = Math.max(0, Math.min(255, Math.round(rgb[2] * factor)));
+  return `rgb(${r},${g},${b})`;
+}
+
 /** Alpha-cutout translucent fish fin texture with delicate branching bony fin rays. */
 export function createFinRayTexture(species: FishSpeciesId, anisotropy = 4): THREE.CanvasTexture {
+  const cacheKey = `${species}_${anisotropy}`;
+  const cached = finTexCache.get(cacheKey);
+  if (cached) return cached;
+
+  const sp = FISH_SPECIES[species];
+  const [fr, fg, fb] = hexToRgb(sp.finColor);
   const w = 128;
   const h = 128;
   const [c, ctx] = makeCanvas(w, h);
   ctx.clearRect(0, 0, w, h);
 
-  const tint =
-    species === 'lampam'
-      ? [196, 62, 46]
-      : species === 'baung'
-        ? [88, 76, 46]
-        : [46, 54, 38];
-
   const grad = ctx.createLinearGradient(0, 0, w, 0);
-  grad.addColorStop(0, `rgba(${tint[0]},${tint[1]},${tint[2]},0.92)`);
-  grad.addColorStop(0.65, `rgba(${tint[0] + 18},${tint[1] + 14},${tint[2] + 8},0.65)`);
-  grad.addColorStop(1, `rgba(${tint[0] + 28},${tint[1] + 22},${tint[2] + 14},0.22)`);
+  grad.addColorStop(0, `rgba(${fr},${fg},${fb},0.94)`);
+  grad.addColorStop(0.62, `rgba(${Math.min(255, fr + 20)},${Math.min(255, fg + 16)},${Math.min(255, fb + 10)},0.72)`);
+  grad.addColorStop(1, `rgba(${Math.min(255, fr + 34)},${Math.min(255, fg + 24)},${Math.min(255, fb + 16)},0.26)`);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
+  // Subtle dark membrane edge for Peacock Bass, Toman, Temoleh, Sebarau, Tengalan
+  if (sp.id === 'sebarau' || sp.id === 'peacock_bass' || sp.id === 'tengalan') {
+    ctx.fillStyle = 'rgba(18,18,16,0.34)';
+    ctx.fillRect(w * 0.72, 0, w * 0.28, h);
+  }
+
   for (let i = 0; i < 18; i++) {
     const y = (i / 17) * h;
-    ctx.strokeStyle =
-      species === 'lampam'
-        ? 'rgba(135,28,22,0.72)'
-        : species === 'baung'
-          ? 'rgba(54,44,26,0.72)'
-          : 'rgba(22,26,18,0.78)';
+    ctx.strokeStyle = `rgba(${Math.round(fr * 0.55)},${Math.round(fg * 0.55)},${Math.round(fb * 0.55)},0.76)`;
     ctx.lineWidth = 2.0;
     ctx.beginPath();
     ctx.moveTo(0, h * 0.5 + (y - h * 0.5) * 0.35);
@@ -945,7 +963,9 @@ export function createFinRayTexture(species: FishSpeciesId, anisotropy = 4): THR
     ctx.stroke();
   }
 
-  return finalizeTexture(c, 1, 1, true, anisotropy, true);
+  const tex = finalizeTexture(c, 1, 1, true, anisotropy, true);
+  finTexCache.set(cacheKey, tex);
+  return tex;
 }
 
 export function createWaterNormalTexture(anisotropy = 4): THREE.CanvasTexture {
@@ -975,115 +995,210 @@ export function createWaterNormalTexture(anisotropy = 4): THREE.CanvasTexture {
   return finalizeTexture(c, 8, 8, false, anisotropy);
 }
 
-/** High-detail overlapping fish scales PBR texture set per native Perak species. */
+/** High-detail overlapping fish scales / skin PBR texture set for all 24 Perak species. */
 export function createFishPbrTextures(species: FishSpeciesId, anisotropy = 4): PbrTextureSet {
+  const cacheKey = `${species}_${anisotropy}`;
+  const cached = fishPbrCache.get(cacheKey);
+  if (cached) return cached;
+
+  const sp = FISH_SPECIES[species];
+  const bodyRgb = hexToRgb(sp.bodyColor);
+  const bellyRgb = hexToRgb(sp.bellyColor);
+  const accentRgb = hexToRgb(sp.accentColor ?? sp.finColor);
+  const pattern = sp.pattern ?? (sp.archetype === 'catfish' ? 'smooth' : 'scales');
+
+  let seed = 17;
+  for (let i = 0; i < species.length; i++) seed = (seed * 31 + species.charCodeAt(i)) >>> 0;
+  const rand = seededRand(seed);
+
   const w = 512;
   const h = 256;
-  const rand = seededRand(species === 'baung' ? 1111 : species === 'lampam' ? 2222 : 3333);
   const [c, ctx] = makeCanvas(w, h);
   const [hc, hctx] = makeCanvas(w, h);
   const [rc, rctx] = makeCanvas(w, h);
 
   hctx.fillStyle = '#808080';
   hctx.fillRect(0, 0, w, h);
-  rctx.fillStyle = species === 'lampam' ? '#363636' : '#585858';
+  const isShiny = sp.archetype === 'carp' || sp.archetype === 'arowana';
+  rctx.fillStyle = isShiny ? '#3a3a3a' : '#585858';
   rctx.fillRect(0, 0, w, h);
 
-  if (species === 'baung') {
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#3a341c');
-    grad.addColorStop(0.28, '#5f552f');
-    grad.addColorStop(0.55, '#8c804e');
-    grad.addColorStop(0.78, '#c7bb8e');
-    grad.addColorStop(1, '#e8e0c5');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
+  // Realistic dorsal-to-ventral countershading gradient
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, shadeRgb(bodyRgb, 0.56));
+  grad.addColorStop(0.28, shadeRgb(bodyRgb, 0.88));
+  grad.addColorStop(0.56, shadeRgb(bodyRgb, 1.12));
+  grad.addColorStop(0.8, shadeRgb(bellyRgb, 0.96));
+  grad.addColorStop(1, shadeRgb(bellyRgb, 1.06));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
 
-    // Sleek scaleless catfish lateral line & golden shimmer
-    ctx.fillStyle = 'rgba(34,29,16,0.52)';
-    ctx.fillRect(0, 114, w, 9);
-    ctx.fillStyle = 'rgba(218,196,120,0.22)';
-    ctx.fillRect(0, 124, w, 6);
-
-    for (let i = 0; i < 650; i++) {
+  // Species-specific surface patterns
+  if (pattern === 'bars' || pattern === 'ocellus') {
+    const barCount = sp.id === 'sebarau' ? 1 : sp.id === 'peacock_bass' ? 3 : 6;
+    for (let i = 0; i < barCount; i++) {
+      const bx =
+        sp.id === 'sebarau'
+          ? w * 0.48
+          : sp.id === 'peacock_bass'
+            ? w * (0.34 + i * 0.19)
+            : w * (0.18 + i * 0.125);
+      const bw = sp.id === 'sebarau' ? 26 : sp.id === 'peacock_bass' ? 19 : 14;
+      const bh = sp.id === 'sebarau' ? 92 : 112;
+      ctx.fillStyle = `rgba(${accentRgb[0]},${accentRgb[1]},${accentRgb[2]},${sp.id === 'tengalan' ? 0.45 : 0.78})`;
+      ctx.beginPath();
+      ctx.ellipse(bx, 90, bw, bh * 0.65, 0.08, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (pattern === 'ocellus') {
+      if (sp.id === 'belida') {
+        // Row of iconic white-rimmed black spots along Belida's tail flank
+        for (let k = 0; k < 5; k++) {
+          const ox = w * (0.58 + k * 0.085);
+          const oy = h * (0.64 - k * 0.02);
+          ctx.fillStyle = '#f2f5f4';
+          ctx.beginPath();
+          ctx.arc(ox, oy, 11, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#14181a';
+          ctx.beginPath();
+          ctx.arc(ox, oy, 7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        // Iconic Peacock Bass caudal tail eye-spot (gold ring + obsidian dot)
+        const ox = w * 0.88;
+        const oy = h * 0.48;
+        ctx.fillStyle = '#f2cc4b';
+        ctx.beginPath();
+        ctx.arc(ox, oy, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#141410';
+        ctx.beginPath();
+        ctx.arc(ox, oy, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(218,164,52,0.24)';
+        ctx.fillRect(0, 74, w * 0.82, 92);
+      }
+    }
+  } else if (sp.id === 'arapaima') {
+    // Crimson-edged armored giant scales along posterior half
+    const rGrad = ctx.createLinearGradient(w * 0.42, 0, w, 0);
+    rGrad.addColorStop(0, 'rgba(204,47,38,0)');
+    rGrad.addColorStop(1, 'rgba(212,52,36,0.58)');
+    ctx.fillStyle = rGrad;
+    ctx.fillRect(w * 0.42, 0, w * 0.58, h);
+  } else if (sp.id === 'pacu') {
+    const pGrad = ctx.createLinearGradient(0, h * 0.52, 0, h);
+    pGrad.addColorStop(0, 'rgba(224,96,64,0)');
+    pGrad.addColorStop(1, 'rgba(216,74,42,0.68)');
+    ctx.fillStyle = pGrad;
+    ctx.fillRect(0, h * 0.52, w, h * 0.48);
+  } else if (pattern === 'stripes') {
+    const lineCount = sp.id === 'temoleh' ? 6 : sp.id === 'patin_siam' ? 2 : 3;
+    for (let i = 0; i < lineCount; i++) {
+      const ly = sp.id === 'temoleh' ? 42 + i * 24 : 78 + i * 32;
+      const thick = sp.id === 'toman' ? 20 : 9;
+      ctx.fillStyle = `rgba(${accentRgb[0]},${accentRgb[1]},${accentRgb[2]},${sp.id === 'patin_siam' ? 0.56 : 0.78})`;
+      ctx.fillRect(0, ly, w, thick);
+    }
+    if (sp.id === 'toman') {
+      // Bright emerald-teal flank flash characteristic of adult giant snakehead
+      ctx.fillStyle = 'rgba(42,102,108,0.28)';
+      ctx.fillRect(0, 56, w, 92);
+    }
+  } else if (pattern === 'mottled') {
+    for (let x = 14; x < w; x += sp.id === 'keli_afrika' ? 26 : 36) {
+      ctx.fillStyle = `rgba(${accentRgb[0]},${accentRgb[1]},${accentRgb[2]},0.72)`;
+      ctx.beginPath();
+      ctx.ellipse(x, 76 + Math.sin(x * 0.2) * 14, 15, 50, 0.34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(${accentRgb[0]},${accentRgb[1]},${accentRgb[2]},0.52)`;
+      ctx.beginPath();
+      ctx.ellipse(x + 15, 148, 12, 36, -0.38, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (sp.id === 'keli_afrika') {
+      for (let i = 0; i < 420; i++) {
+        ctx.fillStyle = rand() < 0.5 ? 'rgba(26,28,24,0.45)' : 'rgba(130,132,118,0.24)';
+        ctx.beginPath();
+        ctx.arc(rand() * w, rand() * 190, 2 + rand() * 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (pattern === 'smooth') {
+    // Sleek scaleless catfish lateral line & golden/silver sheen
+    ctx.fillStyle = `rgba(${Math.round(bodyRgb[0] * 0.4)},${Math.round(bodyRgb[1] * 0.4)},${Math.round(bodyRgb[2] * 0.4)},0.48)`;
+    ctx.fillRect(0, 114, w, 8);
+    ctx.fillStyle = `rgba(${accentRgb[0]},${accentRgb[1]},${accentRgb[2]},0.24)`;
+    ctx.fillRect(0, 123, w, 6);
+    for (let i = 0; i < 520; i++) {
       const x = rand() * w;
-      const y = rand() * 170;
-      ctx.fillStyle = `rgba(30,26,14,${0.08 + rand() * 0.16})`;
+      const y = rand() * 175;
+      ctx.fillStyle = `rgba(26,26,22,${0.06 + rand() * 0.14})`;
       ctx.beginPath();
       ctx.arc(x, y, 1.5 + rand() * 3.5, 0, Math.PI * 2);
       ctx.fill();
-      hctx.fillStyle = 'rgba(155,155,155,0.16)';
+      hctx.fillStyle = 'rgba(155,155,155,0.14)';
       hctx.beginPath();
       hctx.arc(x, y, 2, 0, Math.PI * 2);
       hctx.fill();
     }
-  } else if (species === 'lampam') {
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#5a6e6c');
-    grad.addColorStop(0.2, '#a7b6b8');
-    grad.addColorStop(0.5, '#e2e9e8');
-    grad.addColorStop(0.78, '#f0f2ec');
-    grad.addColorStop(1, '#fafaf5');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
+    if (sp.id === 'baung_ekor_merah') {
+      // Subtle crimson blush toward the caudal peduncle
+      const rGrad = ctx.createLinearGradient(w * 0.65, 0, w, 0);
+      rGrad.addColorStop(0, 'rgba(204,47,38,0)');
+      rGrad.addColorStop(1, 'rgba(204,47,38,0.68)');
+      ctx.fillStyle = rGrad;
+      ctx.fillRect(w * 0.65, 0, w * 0.35, h);
+    }
+  }
 
-    // Crisp overlapping metallic diamond scales with normal bump relief!
-    const stepX = 20;
-    const stepY = 16;
+  // Kelabau distinctive dark operculum blotch
+  if (sp.id === 'kelabau') {
+    ctx.fillStyle = 'rgba(24,28,24,0.72)';
+    ctx.beginPath();
+    ctx.ellipse(w * 0.27, 108, 16, 42, 0.12, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Overlapping metallic scales bump map for scaly species
+  if (pattern === 'scales' || sp.archetype === 'carp' || sp.archetype === 'arowana' || sp.archetype === 'gourami' || sp.archetype === 'tilapia' || sp.archetype === 'predator_bass') {
+    const stepX = sp.archetype === 'arowana' ? 32 : sp.archetype === 'carp' ? 22 : 18;
+    const stepY = sp.archetype === 'arowana' ? 26 : sp.archetype === 'carp' ? 18 : 15;
     for (let y = 0; y < h + stepY; y += stepY) {
       const row = Math.round(y / stepY);
       const ox = row % 2 === 0 ? 0 : stepX * 0.5;
       for (let x = -stepX; x < w + stepX; x += stepX) {
         const sx = x + ox;
-        const scGrad = ctx.createRadialGradient(sx - 2, y - 2, 1, sx, y, 12);
-        scGrad.addColorStop(0, 'rgba(255,255,255,0.38)');
-        scGrad.addColorStop(0.7, 'rgba(180,196,198,0.08)');
-        scGrad.addColorStop(1, 'rgba(65,80,82,0.5)');
+        const rad = stepX * 0.58;
+        const scGrad = ctx.createRadialGradient(sx - 2, y - 2, 1, sx, y, rad);
+        scGrad.addColorStop(0, sp.id === 'kelisa' ? 'rgba(255,235,148,0.48)' : 'rgba(255,255,255,0.28)');
+        scGrad.addColorStop(0.7, 'rgba(180,190,185,0.06)');
+        scGrad.addColorStop(1, `rgba(${Math.round(bodyRgb[0] * 0.35)},${Math.round(bodyRgb[1] * 0.35)},${Math.round(bodyRgb[2] * 0.35)},0.48)`);
         ctx.fillStyle = scGrad;
         ctx.beginPath();
-        ctx.arc(sx, y, 11.5, -Math.PI * 0.55, Math.PI * 0.55);
+        ctx.arc(sx, y, rad, -Math.PI * 0.54, Math.PI * 0.54);
         ctx.fill();
 
-        hctx.strokeStyle = 'rgba(42,42,42,0.85)';
-        hctx.lineWidth = 2.0;
-        hctx.fillStyle = 'rgba(188,188,188,0.35)';
+        hctx.strokeStyle = 'rgba(42,42,42,0.82)';
+        hctx.lineWidth = sp.archetype === 'arowana' ? 2.6 : 1.9;
+        hctx.fillStyle = 'rgba(188,188,188,0.34)';
         hctx.beginPath();
-        hctx.arc(sx, y, 10.5, -Math.PI * 0.52, Math.PI * 0.52);
+        hctx.arc(sx, y, rad * 0.9, -Math.PI * 0.52, Math.PI * 0.52);
         hctx.fill();
         hctx.stroke();
 
         rctx.fillStyle = rand() < 0.5 ? '#262626' : '#4a4a4a';
         rctx.beginPath();
-        rctx.arc(sx, y, 9, -Math.PI * 0.5, Math.PI * 0.5);
+        rctx.arc(sx, y, rad * 0.78, -Math.PI * 0.5, Math.PI * 0.5);
         rctx.fill();
       }
     }
-    // Warm golden lateral sheen
-    ctx.fillStyle = 'rgba(222,198,118,0.18)';
-    ctx.fillRect(0, 72, w, 66);
-  } else {
-    // Haruan (Channa striata): mottled dark olive camouflage chevrons & wet glossy scales
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#1e2618');
-    grad.addColorStop(0.32, '#344028');
-    grad.addColorStop(0.62, '#62684b');
-    grad.addColorStop(0.84, '#b8af92');
-    grad.addColorStop(1, '#dfd6be');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
-
-    for (let x = 14; x < w; x += 38) {
-      ctx.fillStyle = 'rgba(18,22,14,0.78)';
-      ctx.beginPath();
-      ctx.ellipse(x, 74 + Math.sin(x * 0.2) * 14, 16, 54, 0.36, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(24,30,18,0.58)';
-      ctx.beginPath();
-      ctx.ellipse(x + 16, 152, 13, 38, -0.4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Fine cycloid scales bump pattern
+    // Subtle lateral golden/silver sheen
+    ctx.fillStyle = `rgba(${accentRgb[0]},${accentRgb[1]},${accentRgb[2]},${sp.id === 'kelisa' ? 0.24 : 0.14})`;
+    ctx.fillRect(0, 74, w, 62);
+  } else if (sp.archetype === 'snakehead') {
     for (let y = 0; y < h; y += 13) {
       const ox = ((y / 13) | 0) % 2 === 0 ? 0 : 8;
       for (let x = -8; x < w + 8; x += 16) {
@@ -1096,11 +1211,13 @@ export function createFishPbrTextures(species: FishSpeciesId, anisotropy = 4): P
     }
   }
 
-  return {
+  const result: PbrTextureSet = {
     map: finalizeTexture(c, 1, 1, true, anisotropy),
     normalMap: heightCanvasToNormalMap(hc, 2.0, 1, 1, anisotropy),
     roughnessMap: finalizeTexture(rc, 1, 1, false, anisotropy),
   };
+  fishPbrCache.set(cacheKey, result);
+  return result;
 }
 
 export function createFishSkinTexture(species: FishSpeciesId, anisotropy = 4): THREE.CanvasTexture {

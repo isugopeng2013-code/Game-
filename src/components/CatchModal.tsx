@@ -24,6 +24,35 @@ export const CatchModal: React.FC<CatchModalProps> = ({
     baitName,
   } = payload;
 
+  const isThreatened = species.ecoStatus === 'terancam' || species.alsoSensitive;
+  const isInvasive = species.ecoStatus === 'invasif';
+  const isBonus = species.ecoStatus === 'bonus';
+  const isBonusPrawn = species.id === 'udang_galah';
+  const keepRewardRm = isBonus
+    ? Math.round(rewardRm * (isBonusPrawn ? 1.35 : 0.9))
+    : isInvasive
+      ? Math.round(rewardRm * 1.2)
+      : rewardRm;
+  const releaseRewardRm = isBonus
+    ? Math.round(rewardRm * (isBonusPrawn ? 0.85 : 1.3))
+    : species.ecoStatus === 'terancam'
+      ? Math.round(rewardRm * 1.15)
+      : species.alsoSensitive
+        ? Math.round(rewardRm * 0.9)
+        : isInvasive
+          ? Math.round(rewardRm * 0.25)
+          : Math.round(rewardRm * 0.65);
+
+  const ecoBadge = isBonus
+    ? { label: 'Haiwan Ajaib · Bonus!', cls: 'bg-[#1c2836] text-[#8fe4ea] border border-[#4fd1d9]/60' }
+    : species.ecoStatus === 'terancam'
+      ? { label: 'Terancam · Bernilai Tinggi', cls: 'bg-[#3d2e14] text-[#f6cb6a] border border-[#d4a853]/55' }
+      : isInvasive
+        ? { label: 'Invasif · Pendatang', cls: 'bg-[#3b1c19] text-[#f3a095] border border-[#d96254]/50' }
+        : species.alsoSensitive
+          ? { label: 'Asli · Perlu Perhatian', cls: 'bg-[#2e2d15] text-[#e8d580] border border-[#c9b458]/45' }
+          : { label: 'Asli Tempatan', cls: 'bg-[#173022] text-[#92dfb3] border border-[#4ca973]/45' };
+
   if (collapsed) {
     return (
       <div className="kp-catch-overlay pointer-events-none fixed inset-0 z-30 flex items-end justify-center">
@@ -42,7 +71,7 @@ export const CatchModal: React.FC<CatchModalProps> = ({
             onClick={onKeep}
             className="rounded-full bg-[#d4a853] px-3.5 py-1 text-xs font-bold text-[#0b120e] hover:bg-[#e3ba68] cursor-pointer whitespace-nowrap"
           >
-            Simpan (+RM {rewardRm})
+            Simpan (+RM {keepRewardRm})
           </button>
         </div>
       </div>
@@ -59,6 +88,9 @@ export const CatchModal: React.FC<CatchModalProps> = ({
               <p className="text-[10px] sm:text-xs font-semibold text-[#d4a853]">
                 Tangkapan Kampung Pisang
               </p>
+              <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[9.5px] font-semibold leading-none ${ecoBadge.cls}`}>
+                {ecoBadge.label}
+              </span>
               {(isPersonalBestWeight || isPersonalBestLength) && (
                 <span className="inline-flex items-center gap-1 rounded bg-[#233226] px-1.5 py-0.5 text-[10px] font-semibold text-[#f0cb78]">
                   <Award className="w-3 h-3" />
@@ -71,7 +103,7 @@ export const CatchModal: React.FC<CatchModalProps> = ({
                 {species.localName}
               </h2>
               <p className="text-[10px] sm:text-[11px] italic text-[#aeb9b0] truncate">
-                {species.scientificName} · {species.category}
+                {species.scientificName}
               </p>
             </div>
           </div>
@@ -107,16 +139,19 @@ export const CatchModal: React.FC<CatchModalProps> = ({
             </div>
           </div>
           <div>
-            <div className="text-[10px] text-[#8c978e]">Ganjaran</div>
+            <div className="text-[10px] text-[#8c978e]">
+              {isBonus ? (isBonusPrawn ? 'Bonus Ajaib' : 'Ganjaran') : isInvasive ? 'Bonus Simpan' : 'Ganjaran'}
+            </div>
             <div className="font-mono-num text-base sm:text-lg font-semibold leading-tight text-[#f0cb78]">
-              +RM {rewardRm}
+              +RM {keepRewardRm}
             </div>
           </div>
         </div>
 
-        {/* Short Bait Note (hidden on short landscape screens to keep card <=39dvh) */}
+        {/* Short Bait & Eco Note (hidden on short landscape screens to keep card <=39dvh) */}
         <p className="kp-catch-desc mt-2 text-[11px] leading-snug text-[#bcc6be] line-clamp-2">
-          Umpan: <strong className="text-[#eef2ee]">{baitName}</strong> · {species.description}
+          Umpan: <strong className="text-[#eef2ee]">{baitName}</strong> ·{' '}
+          {species.conservationNote ?? species.description}
         </p>
 
         {/* Thumb-Friendly Release / Keep Actions */}
@@ -124,19 +159,26 @@ export const CatchModal: React.FC<CatchModalProps> = ({
           <button
             type="button"
             onClick={onRelease}
-            className="min-h-[40px] rounded-md border border-white/20 bg-[#16201a] px-3 py-2 text-xs sm:text-sm font-semibold text-[#eef2ee] hover:border-white/40 cursor-pointer whitespace-nowrap"
+            className={`min-h-[40px] rounded-md border px-2.5 py-2 text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap ${
+              isBonus && !isBonusPrawn
+                ? 'border-[#4fd1d9]/70 bg-[#142b33] text-[#a7f1f5] hover:border-[#8fe4ea]'
+                : isThreatened
+                  ? 'border-[#50b87f]/70 bg-[#153123] text-[#a7ecc4] hover:border-[#76d8a2]'
+                  : 'border-white/20 bg-[#16201a] text-[#eef2ee] hover:border-white/40'
+            }`}
           >
-            Lepaskan Ikan
+            Lepaskan (+RM {releaseRewardRm})
           </button>
           <button
             type="button"
             onClick={onKeep}
-            className="min-h-[40px] rounded-md bg-[#d4a853] px-3 py-2 text-xs sm:text-sm font-bold text-[#0b120e] hover:bg-[#e3ba68] cursor-pointer whitespace-nowrap"
+            className="min-h-[40px] rounded-md bg-[#d4a853] px-2.5 py-2 text-xs sm:text-sm font-bold text-[#0b120e] hover:bg-[#e3ba68] cursor-pointer whitespace-nowrap"
           >
-            Simpan (+RM {rewardRm})
+            Simpan (+RM {keepRewardRm})
           </button>
         </div>
       </div>
     </div>
   );
 };
+
